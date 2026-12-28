@@ -1,0 +1,8384 @@
+{
+ "label": "simulation",
+ "used": {
+  "A": [
+   823.2,
+   690.6,
+   558.0
+  ],
+  "D": [
+   825.5,
+   692.2,
+   559.0
+  ],
+  "8 of 64x64, twice D's ports, lanes x2": [
+   815.8,
+   682.5,
+   549.3
+  ],
+  "16 of 64x32, 16 rows, lanes x2": [
+   816.9,
+   679.8,
+   542.7
+  ],
+  "8 of 128x32, 32 rows, lanes x2": [
+   824.0,
+   686.4,
+   548.9
+  ],
+  "10 of 64x64, 16 rows, lanes x2.5": [
+   958.4,
+   791.8,
+   625.3
+  ],
+  "11 of 64x64, 8 rows, lanes x2.5": [
+   989.6,
+   807.3,
+   625.0
+  ],
+  "11 of 128x32, 16 rows, lanes x2.5": [
+   1024.5,
+   837.8,
+   651.1
+  ],
+  "6 of 128x64, 16 rows, lanes x2": [
+   1029.8,
+   832.4,
+   635.0
+  ],
+  "8 of 64x64, twice D's ports, lanes x5.5": [
+   1055.3,
+   922.0,
+   788.7
+  ],
+  "12 of 64x64, 8 rows, lanes x4": [
+   1152.1,
+   953.3,
+   754.4
+  ],
+  "14 of 64x64, 16 rows, lanes x3": [
+   1258.5,
+   1025.3,
+   792.1
+  ],
+  "16 of 64x64, 8 rows, lanes x3.5": [
+   1369.8,
+   1104.7,
+   839.6
+  ],
+  "16 of 64x64, 16 rows, lanes x2.5": [
+   1357.2,
+   1090.7,
+   824.1
+  ],
+  "16 of 128x32, 16 rows, lanes x2.5": [
+   1352.2,
+   1080.6,
+   809.0
+  ],
+  "8 of 128x64, 16 rows, lanes x3": [
+   1355.0,
+   1091.8,
+   828.5
+  ],
+  "8 of 128x64, 16 rows, lanes x2": [
+   1286.6,
+   1023.3,
+   760.1
+  ],
+  "11 of 128x64, 8 rows, lanes x1.5": [
+   1556.3,
+   1194.8,
+   833.3
+  ],
+  "20 of 64x64, old ports and lanes": [
+   1420.0,
+   1088.6,
+   757.2
+  ]
+ },
+ "points": {
+  "A|0|qwen4_35b_a3b|16|int8|accelforge": {
+   "tokens_per_s": 312.4039267584346,
+   "mj": 185.11215972740095,
+   "watts": 57.8297655895746,
+   "bus_share": 0.00023995986598092159
+  },
+  "A|0|qwen4_35b_a3b|16|int8|analytic": {
+   "tokens_per_s": 307.0078525809455,
+   "mj": 185.03427300426432,
+   "watts": 56.8069748089156,
+   "bus_share": 0.00023581509978067272
+  },
+  "A|0|qwen4_35b_a3b|1|int8|accelforge": {
+   "tokens_per_s": 117.09558032716414,
+   "mj": 521.4096704985305,
+   "watts": 61.05476795522088,
+   "bus_share": 0.0
+  },
+  "A|0|qwen4_35b_a3b|1|int8|analytic": {
+   "tokens_per_s": 116.92196262450598,
+   "mj": 521.4355699514219,
+   "watts": 60.96727022094812,
+   "bus_share": 0.0
+  },
+  "A|0|qwen4_35b_a3b|64|int8|accelforge": {
+   "tokens_per_s": 380.4647525790223,
+   "mj": 138.87729212459976,
+   "watts": 52.83791458703045,
+   "bus_share": 0.00028455466839895686
+  },
+  "A|0|qwen4_35b_a3b|64|int8|analytic": {
+   "tokens_per_s": 372.3291863117944,
+   "mj": 139.50819163997951,
+   "watts": 51.94297147714345,
+   "bus_share": 0.00027846996976204974
+  },
+  "A|0|qwen3_8b|16|int8|accelforge": {
+   "tokens_per_s": 260.9608752170673,
+   "mj": 242.5448479486758,
+   "watts": 63.29471580007695,
+   "bus_share": 0.0
+  },
+  "A|0|qwen3_8b|16|int8|analytic": {
+   "tokens_per_s": 227.45097373455027,
+   "mj": 247.32450743696967,
+   "watts": 56.254200044956775,
+   "bus_share": 0.0
+  },
+  "A|0|qwen4_35b_a3b|16|bf16|accelforge": {
+   "tokens_per_s": 222.04072919775655,
+   "mj": 334.77828348821845,
+   "watts": 74.33441418529729,
+   "bus_share": 0.00034465575915249117
+  },
+  "A|0|qwen4_35b_a3b|16|bf16|analytic": {
+   "tokens_per_s": 209.50820856536484,
+   "mj": 340.8044861102581,
+   "watts": 71.40133735599993,
+   "bus_share": 0.0003252025469951656
+  },
+  "A|0|qwen3_8b|16|bf16|accelforge": {
+   "tokens_per_s": 210.30614270002718,
+   "mj": 397.3173737722184,
+   "watts": 83.5582843057402,
+   "bus_share": 0.0
+  },
+  "A|0|qwen3_8b|16|bf16|analytic": {
+   "tokens_per_s": 184.7440302095935,
+   "mj": 401.977556735524,
+   "watts": 74.26295388512622,
+   "bus_share": 0.0
+  },
+  "A|1|qwen4_35b_a3b|16|int8|accelforge": {
+   "tokens_per_s": 312.4039267584346,
+   "mj": 181.26451202515474,
+   "watts": 56.62774533860983,
+   "bus_share": 0.00023995986598092159
+  },
+  "A|1|qwen4_35b_a3b|16|int8|analytic": {
+   "tokens_per_s": 307.0078525809455,
+   "mj": 181.3288329176148,
+   "watts": 55.66937560504598,
+   "bus_share": 0.00023581509978067272
+  },
+  "A|1|qwen4_35b_a3b|1|int8|accelforge": {
+   "tokens_per_s": 117.09558032716414,
+   "mj": 507.81578546397986,
+   "watts": 59.46298409819941,
+   "bus_share": 0.0
+  },
+  "A|1|qwen4_35b_a3b|1|int8|analytic": {
+   "tokens_per_s": 116.92196262450598,
+   "mj": 507.86012720380035,
+   "watts": 59.38000281139959,
+   "bus_share": 0.0
+  },
+  "A|1|qwen4_35b_a3b|64|int8|accelforge": {
+   "tokens_per_s": 380.4647525790223,
+   "mj": 136.26226365221652,
+   "watts": 51.842988426298064,
+   "bus_share": 0.00028455466839895686
+  },
+  "A|1|qwen4_35b_a3b|64|int8|analytic": {
+   "tokens_per_s": 372.3291863117944,
+   "mj": 136.96436380390955,
+   "watts": 50.99583012882223,
+   "bus_share": 0.00027846996976204974
+  },
+  "A|1|qwen3_8b|16|int8|accelforge": {
+   "tokens_per_s": 260.9608752170673,
+   "mj": 236.87971575825628,
+   "watts": 61.816337945444694,
+   "bus_share": 0.0
+  },
+  "A|1|qwen3_8b|16|int8|analytic": {
+   "tokens_per_s": 227.45097373455027,
+   "mj": 242.6820073480954,
+   "watts": 55.19825887917958,
+   "bus_share": 0.0
+  },
+  "A|1|qwen4_35b_a3b|16|bf16|accelforge": {
+   "tokens_per_s": 222.04072919775655,
+   "mj": 327.69466328572315,
+   "watts": 72.76156199017528,
+   "bus_share": 0.00034465575915249117
+  },
+  "A|1|qwen4_35b_a3b|16|bf16|analytic": {
+   "tokens_per_s": 209.50820856536484,
+   "mj": 333.7341824790607,
+   "watts": 69.92005070821456,
+   "bus_share": 0.0003252025469951656
+  },
+  "A|1|qwen3_8b|16|bf16|accelforge": {
+   "tokens_per_s": 210.30614270002718,
+   "mj": 388.5221327519505,
+   "watts": 81.70859109265061,
+   "bus_share": 0.0
+  },
+  "A|1|qwen3_8b|16|bf16|analytic": {
+   "tokens_per_s": 184.7440302095935,
+   "mj": 394.5120518383558,
+   "watts": 72.8837464228739,
+   "bus_share": 0.0
+  },
+  "D|0|qwen4_35b_a3b|16|int8|accelforge": {
+   "tokens_per_s": 510.31398328106803,
+   "mj": 139.3467741766374,
+   "watts": 71.1106073874473,
+   "bus_share": 0.45517013769094744
+  },
+  "D|0|qwen4_35b_a3b|16|int8|analytic": {
+   "tokens_per_s": 504.2630636825513,
+   "mj": 139.70679651482578,
+   "watts": 70.44897722784083,
+   "bus_share": 0.4529908789300049
+  },
+  "D|0|qwen4_35b_a3b|1|int8|accelforge": {
+   "tokens_per_s": 153.67180647624127,
+   "mj": 435.03974120666044,
+   "watts": 66.85334292018402,
+   "bus_share": 0.4339704558197961
+  },
+  "D|0|qwen4_35b_a3b|1|int8|analytic": {
+   "tokens_per_s": 153.60104807012502,
+   "mj": 429.3621435333822,
+   "watts": 65.95047524836296,
+   "bus_share": 0.476734960583114
+  },
+  "D|0|qwen4_35b_a3b|64|int8|accelforge": {
+   "tokens_per_s": 669.414319499398,
+   "mj": 102.05725290977745,
+   "watts": 68.31858650657662,
+   "bus_share": 0.32651956221168615
+  },
+  "D|0|qwen4_35b_a3b|64|int8|analytic": {
+   "tokens_per_s": 656.969732371319,
+   "mj": 101.79708723103208,
+   "watts": 66.87760515435096,
+   "bus_share": 0.3246417375302404
+  },
+  "D|0|qwen3_8b|16|int8|accelforge": {
+   "tokens_per_s": 404.1119624178442,
+   "mj": 197.43439908455252,
+   "watts": 79.78560246284634,
+   "bus_share": 0.0
+  },
+  "D|0|qwen3_8b|16|int8|analytic": {
+   "tokens_per_s": 419.46981668764346,
+   "mj": 184.9439582021804,
+   "watts": 77.57840824455582,
+   "bus_share": 0.33309451926156924
+  },
+  "D|0|qwen4_35b_a3b|16|bf16|accelforge": {
+   "tokens_per_s": 298.04622557000687,
+   "mj": 285.10306643649636,
+   "watts": 84.97389284983265,
+   "bus_share": 0.5317167535288009
+  },
+  "D|0|qwen4_35b_a3b|16|bf16|analytic": {
+   "tokens_per_s": 301.5583319444381,
+   "mj": 283.0456166019903,
+   "watts": 85.35476400668115,
+   "bus_share": 0.5389171389400509
+  },
+  "D|0|qwen3_8b|16|bf16|accelforge": {
+   "tokens_per_s": 245.18266746873576,
+   "mj": 376.42542881538475,
+   "watts": 92.29299074001874,
+   "bus_share": 0.0
+  },
+  "D|0|qwen3_8b|16|bf16|analytic": {
+   "tokens_per_s": 275.56703859702293,
+   "mj": 349.3346072512454,
+   "watts": 96.2651031996798,
+   "bus_share": 0.21848733330566641
+  },
+  "D|0.5|qwen4_35b_a3b|16|int8|accelforge": {
+   "tokens_per_s": 510.31398328106803,
+   "mj": 138.10168803021557,
+   "watts": 70.47522251653871,
+   "bus_share": 0.45517013769094744
+  },
+  "D|0.5|qwen4_35b_a3b|16|int8|analytic": {
+   "tokens_per_s": 504.2630636825513,
+   "mj": 138.46305302382072,
+   "watts": 69.82180332463139,
+   "bus_share": 0.4529908789300049
+  },
+  "D|0.5|qwen4_35b_a3b|1|int8|accelforge": {
+   "tokens_per_s": 153.67180647624127,
+   "mj": 430.401049924188,
+   "watts": 66.14050685112088,
+   "bus_share": 0.4339704558197961
+  },
+  "D|0.5|qwen4_35b_a3b|1|int8|analytic": {
+   "tokens_per_s": 153.60104807012502,
+   "mj": 425.010625543174,
+   "watts": 65.28207752437098,
+   "bus_share": 0.476734960583114
+  },
+  "D|0.5|qwen4_35b_a3b|64|int8|accelforge": {
+   "tokens_per_s": 669.414319499398,
+   "mj": 101.12029590717962,
+   "watts": 67.6913740722824,
+   "bus_share": 0.32651956221168615
+  },
+  "D|0.5|qwen4_35b_a3b|64|int8|analytic": {
+   "tokens_per_s": 656.969732371319,
+   "mj": 100.86298746884962,
+   "watts": 66.26392988358184,
+   "bus_share": 0.3246417375302404
+  },
+  "D|0.5|qwen3_8b|16|int8|accelforge": {
+   "tokens_per_s": 404.1119624178442,
+   "mj": 195.12759278444705,
+   "watts": 78.85339444199288,
+   "bus_share": 0.0
+  },
+  "D|0.5|qwen3_8b|16|int8|analytic": {
+   "tokens_per_s": 419.46981668764346,
+   "mj": 183.092675833741,
+   "watts": 76.80185116882947,
+   "bus_share": 0.33309451926156924
+  },
+  "D|0.5|qwen4_35b_a3b|16|bf16|accelforge": {
+   "tokens_per_s": 298.04622557000687,
+   "mj": 282.76509784678507,
+   "watts": 84.27707013616796,
+   "bus_share": 0.5317167535288009
+  },
+  "D|0.5|qwen4_35b_a3b|16|bf16|analytic": {
+   "tokens_per_s": 301.5583319444381,
+   "mj": 280.71844702321425,
+   "watts": 84.65298663035361,
+   "bus_share": 0.5389171389400509
+  },
+  "D|0.5|qwen3_8b|16|bf16|accelforge": {
+   "tokens_per_s": 245.18266746873576,
+   "mj": 372.51313699922713,
+   "watts": 91.3337645966171,
+   "bus_share": 0.0
+  },
+  "D|0.5|qwen3_8b|16|bf16|analytic": {
+   "tokens_per_s": 275.56703859702293,
+   "mj": 346.08634080409047,
+   "watts": 95.36998803426323,
+   "bus_share": 0.21848733330566641
+  },
+  "D|1|qwen4_35b_a3b|16|int8|accelforge": {
+   "tokens_per_s": 510.31398328106803,
+   "mj": 136.85686110264453,
+   "watts": 69.83996992863439,
+   "bus_share": 0.45517013769094744
+  },
+  "D|1|qwen4_35b_a3b|16|int8|analytic": {
+   "tokens_per_s": 504.2630636825513,
+   "mj": 137.21957186217077,
+   "watts": 69.19476170442624,
+   "bus_share": 0.4529908789300049
+  },
+  "D|1|qwen4_35b_a3b|1|int8|accelforge": {
+   "tokens_per_s": 153.67180647624127,
+   "mj": 425.7632194567688,
+   "watts": 65.42780306506202,
+   "bus_share": 0.4339704558197961
+  },
+  "D|1|qwen4_35b_a3b|1|int8|analytic": {
+   "tokens_per_s": 153.60104807012502,
+   "mj": 420.65996876456524,
+   "watts": 64.61381208338328,
+   "bus_share": 0.476734960583114
+  },
+  "D|1|qwen4_35b_a3b|64|int8|accelforge": {
+   "tokens_per_s": 669.414319499398,
+   "mj": 100.18353651464246,
+   "watts": 67.06429392099247,
+   "bus_share": 0.32651956221168615
+  },
+  "D|1|qwen4_35b_a3b|64|int8|analytic": {
+   "tokens_per_s": 656.969732371319,
+   "mj": 99.92908905993777,
+   "watts": 65.65038689581701,
+   "bus_share": 0.3246417375302404
+  },
+  "D|1|qwen3_8b|16|int8|accelforge": {
+   "tokens_per_s": 404.1119624178442,
+   "mj": 192.8211138268026,
+   "watts": 77.9213187041437,
+   "bus_share": 0.0
+  },
+  "D|1|qwen3_8b|16|int8|analytic": {
+   "tokens_per_s": 419.46981668764346,
+   "mj": 181.2417088229245,
+   "watts": 76.0254263761074,
+   "bus_share": 0.33309451926156924
+  },
+  "D|1|qwen4_35b_a3b|16|bf16|accelforge": {
+   "tokens_per_s": 298.04622557000687,
+   "mj": 280.4275730909255,
+   "watts": 83.58037970550757,
+   "bus_share": 0.5317167535288009
+  },
+  "D|1|qwen4_35b_a3b|16|bf16|analytic": {
+   "tokens_per_s": 301.5583319444381,
+   "mj": 278.3917161091682,
+   "watts": 83.95134153703034,
+   "bus_share": 0.5389171389400509
+  },
+  "D|1|qwen3_8b|16|bf16|accelforge": {
+   "tokens_per_s": 245.18266746873576,
+   "mj": 368.60138471143676,
+   "watts": 90.37467073621974,
+   "bus_share": 0.0
+  },
+  "D|1|qwen3_8b|16|bf16|analytic": {
+   "tokens_per_s": 275.56703859702293,
+   "mj": 342.8385543962208,
+   "watts": 94.47500515185092,
+   "bus_share": 0.21848733330566641
+  },
+  "8 of 64x64, twice D's ports, lanes x2|0|qwen4_35b_a3b|16|int8|accelforge": {
+   "tokens_per_s": 507.2415534748919,
+   "mj": 138.81885315348242,
+   "watts": 70.41469072517532,
+   "bus_share": 0.4524299480772124
+  },
+  "8 of 64x64, twice D's ports, lanes x2|0|qwen4_35b_a3b|16|int8|analytic": {
+   "tokens_per_s": 507.42775957790764,
+   "mj": 138.7110742356556,
+   "watts": 70.38584962804354,
+   "bus_share": 0.45583403423178
+  },
+  "8 of 64x64, twice D's ports, lanes x2|0|qwen4_35b_a3b|1|int8|accelforge": {
+   "tokens_per_s": 152.87782098977158,
+   "mj": 432.2858678176119,
+   "watts": 66.08692151662893,
+   "bus_share": 0.4317650775320966
+  },
+  "8 of 64x64, twice D's ports, lanes x2|0|qwen4_35b_a3b|1|int8|analytic": {
+   "tokens_per_s": 152.8077392238673,
+   "mj": 426.7443970486116,
+   "watts": 65.20984653945071,
+   "bus_share": 0.47430957684113134
+  },
+  "8 of 64x64, twice D's ports, lanes x2|0|qwen4_35b_a3b|64|int8|accelforge": {
+   "tokens_per_s": 662.9995517469407,
+   "mj": 101.2897359621853,
+   "watts": 67.15504953949484,
+   "bus_share": 0.3233906372735577
+  },
+  "8 of 64x64, twice D's ports, lanes x2|0|qwen4_35b_a3b|64|int8|analytic": {
+   "tokens_per_s": 663.4050736543988,
+   "mj": 100.97446647560305,
+   "watts": 66.98697336946107,
+   "bus_share": 0.3278217628385575
+  },
+  "8 of 64x64, twice D's ports, lanes x2|0|qwen3_8b|16|int8|accelforge": {
+   "tokens_per_s": 435.22503729350814,
+   "mj": 186.20410525262793,
+   "watts": 81.04068865277931,
+   "bus_share": 0.32441957974682617
+  },
+  "8 of 64x64, twice D's ports, lanes x2|0|qwen3_8b|16|int8|analytic": {
+   "tokens_per_s": 438.61188224505537,
+   "mj": 181.4402712457043,
+   "watts": 79.58185888613176,
+   "bus_share": 0.3617742777254948
+  },
+  "8 of 64x64, twice D's ports, lanes x2|0|qwen4_35b_a3b|16|bf16|accelforge": {
+   "tokens_per_s": 297.64658507176335,
+   "mj": 284.1477945778122,
+   "watts": 84.57562071175872,
+   "bus_share": 0.5310037918132203
+  },
+  "8 of 64x64, twice D's ports, lanes x2|0|qwen4_35b_a3b|16|bf16|analytic": {
+   "tokens_per_s": 301.13641526851814,
+   "mj": 282.1070870569628,
+   "watts": 84.95271691817756,
+   "bus_share": 0.5381631285089952
+  },
+  "8 of 64x64, twice D's ports, lanes x2|0|qwen3_8b|16|bf16|accelforge": {
+   "tokens_per_s": 256.40109383899636,
+   "mj": 364.38004724734964,
+   "watts": 93.42744268732561,
+   "bus_share": 0.19112304665914145
+  },
+  "8 of 64x64, twice D's ports, lanes x2|0|qwen3_8b|16|bf16|analytic": {
+   "tokens_per_s": 272.7637230413457,
+   "mj": 349.5741889858719,
+   "watts": 95.35115726694539,
+   "bus_share": 0.2245806506897977
+  },
+  "16 of 64x32, 16 rows, lanes x2|0|qwen4_35b_a3b|16|int8|accelforge": {
+   "tokens_per_s": 498.4312822874448,
+   "mj": 138.29363967589833,
+   "watts": 68.92987615585585,
+   "bus_share": 0.4476615075389561
+  },
+  "16 of 64x32, 16 rows, lanes x2|0|qwen4_35b_a3b|16|int8|analytic": {
+   "tokens_per_s": 498.2065512182007,
+   "mj": 138.26653604855403,
+   "watts": 68.88529407363711,
+   "bus_share": 0.4475501772366446
+  },
+  "16 of 64x32, 16 rows, lanes x2|0|qwen4_35b_a3b|1|int8|accelforge": {
+   "tokens_per_s": 135.23526640599925,
+   "mj": 454.3746835714438,
+   "watts": 61.44748138092582,
+   "bus_share": 0.3946114661158283
+  },
+  "16 of 64x32, 16 rows, lanes x2|0|qwen4_35b_a3b|1|int8|analytic": {
+   "tokens_per_s": 136.0714903462386,
+   "mj": 445.75137099660554,
+   "watts": 60.65405337538723,
+   "bus_share": 0.46181443999961397
+  },
+  "16 of 64x32, 16 rows, lanes x2|0|qwen4_35b_a3b|64|int8|accelforge": {
+   "tokens_per_s": 663.3990346450729,
+   "mj": 100.91151234280335,
+   "watts": 66.9445998727901,
+   "bus_share": 0.32769825806267744
+  },
+  "16 of 64x32, 16 rows, lanes x2|0|qwen4_35b_a3b|64|int8|analytic": {
+   "tokens_per_s": 663.2865262594197,
+   "mj": 100.27931050940833,
+   "watts": 66.51391552347518,
+   "bus_share": 0.3277631826172941
+  },
+  "16 of 64x32, 16 rows, lanes x2|0|qwen3_8b|16|int8|accelforge": {
+   "tokens_per_s": 423.72494449485686,
+   "mj": 188.65784410704987,
+   "watts": 79.93903452277907,
+   "bus_share": 0.352331911469388
+  },
+  "16 of 64x32, 16 rows, lanes x2|0|qwen3_8b|16|int8|analytic": {
+   "tokens_per_s": 439.09073914886073,
+   "mj": 180.9574201856957,
+   "watts": 79.4567273838081,
+   "bus_share": 0.36216912029162424
+  },
+  "16 of 64x32, 16 rows, lanes x2|0|qwen4_35b_a3b|16|bf16|accelforge": {
+   "tokens_per_s": 294.81976869238366,
+   "mj": 286.3232428591459,
+   "watts": 84.41375223098657,
+   "bus_share": 0.5268746024100608
+  },
+  "16 of 64x32, 16 rows, lanes x2|0|qwen4_35b_a3b|16|bf16|analytic": {
+   "tokens_per_s": 298.3443142889523,
+   "mj": 283.5366524921942,
+   "watts": 84.59154816356866,
+   "bus_share": 0.5331733440721433
+  },
+  "16 of 64x32, 16 rows, lanes x2|0|qwen3_8b|16|bf16|accelforge": {
+   "tokens_per_s": 252.04994422458174,
+   "mj": 372.8092062500425,
+   "watts": 93.96653964173379,
+   "bus_share": 0.20958227687130518
+  },
+  "16 of 64x32, 16 rows, lanes x2|0|qwen3_8b|16|bf16|analytic": {
+   "tokens_per_s": 272.8514677382591,
+   "mj": 355.0298635550868,
+   "watts": 96.8704193619193,
+   "bus_share": 0.22465281690569808
+  },
+  "8 of 128x32, 32 rows, lanes x2|0|qwen4_35b_a3b|16|int8|accelforge": {
+   "tokens_per_s": 504.1440849697526,
+   "mj": 138.52102774568016,
+   "watts": 69.83455678191564,
+   "bus_share": 0.4496669503280532
+  },
+  "8 of 128x32, 32 rows, lanes x2|0|qwen4_35b_a3b|16|int8|analytic": {
+   "tokens_per_s": 509.77691449088996,
+   "mj": 137.6617832009965,
+   "watts": 70.17679908351784,
+   "bus_share": 0.45469110383496114
+  },
+  "8 of 128x32, 32 rows, lanes x2|0|qwen4_35b_a3b|1|int8|accelforge": {
+   "tokens_per_s": 147.91584644155742,
+   "mj": 435.16393737409066,
+   "watts": 64.3676421375295,
+   "bus_share": 0.458925075986015
+  },
+  "8 of 128x32, 32 rows, lanes x2|0|qwen4_35b_a3b|1|int8|analytic": {
+   "tokens_per_s": 152.99243847854768,
+   "mj": 426.5747576070886,
+   "watts": 65.2627123597039,
+   "bus_share": 0.47488287650366995
+  },
+  "8 of 128x32, 32 rows, lanes x2|0|qwen4_35b_a3b|64|int8|accelforge": {
+   "tokens_per_s": 666.0178878646971,
+   "mj": 101.82518044663577,
+   "watts": 67.81739161251001,
+   "bus_share": 0.32486288810397695
+  },
+  "8 of 128x32, 32 rows, lanes x2|0|qwen4_35b_a3b|64|int8|analytic": {
+   "tokens_per_s": 672.8064721176771,
+   "mj": 99.3708621576575,
+   "watts": 66.85735919958553,
+   "bus_share": 0.3324674659538538
+  },
+  "8 of 128x32, 32 rows, lanes x2|0|qwen3_8b|16|int8|accelforge": {
+   "tokens_per_s": 369.71900812695867,
+   "mj": 207.8757605485562,
+   "watts": 76.85562000364936,
+   "bus_share": 0.0
+  },
+  "8 of 128x32, 32 rows, lanes x2|0|qwen3_8b|16|int8|analytic": {
+   "tokens_per_s": 438.10941826363563,
+   "mj": 187.63309471093137,
+   "watts": 82.20382597081179,
+   "bus_share": 0.3613598371886111
+  },
+  "8 of 128x32, 32 rows, lanes x2|0|qwen4_35b_a3b|16|bf16|accelforge": {
+   "tokens_per_s": 289.0777177416356,
+   "mj": 315.0084012605381,
+   "watts": 91.0619097058377,
+   "bus_share": 0.5157168667415108
+  },
+  "8 of 128x32, 32 rows, lanes x2|0|qwen4_35b_a3b|16|bf16|analytic": {
+   "tokens_per_s": 294.7524677431942,
+   "mj": 304.34334644133037,
+   "watts": 89.705952404804,
+   "bus_share": 0.5258406642905173
+  },
+  "8 of 128x32, 32 rows, lanes x2|0|qwen3_8b|16|bf16|accelforge": {
+   "tokens_per_s": 202.10112863369878,
+   "mj": 440.63931543269484,
+   "watts": 89.05370296932803,
+   "bus_share": 0.0
+  },
+  "8 of 128x32, 32 rows, lanes x2|0|qwen3_8b|16|bf16|analytic": {
+   "tokens_per_s": 271.71214771853215,
+   "mj": 379.6104389876262,
+   "watts": 103.14476767370272,
+   "bus_share": 0.2237148336829995
+  },
+  "10 of 64x64, 16 rows, lanes x2.5|0.5|qwen4_35b_a3b|16|int8|accelforge": {
+   "tokens_per_s": 531.5422390870367,
+   "mj": 137.3925954462095,
+   "watts": 73.0299678174576,
+   "bus_share": 0.4781915020343217
+  },
+  "10 of 64x64, 16 rows, lanes x2.5|0.5|qwen4_35b_a3b|16|int8|analytic": {
+   "tokens_per_s": 528.3893723120235,
+   "mj": 137.33629382163966,
+   "watts": 72.5670380880758,
+   "bus_share": 0.47463219191351047
+  },
+  "10 of 64x64, 16 rows, lanes x2.5|0.5|qwen4_35b_a3b|1|int8|accelforge": {
+   "tokens_per_s": 144.57345597481242,
+   "mj": 464.2262992381753,
+   "watts": 67.11480043526043,
+   "bus_share": 0.32906696026539367
+  },
+  "10 of 64x64, 16 rows, lanes x2.5|0.5|qwen4_35b_a3b|1|int8|analytic": {
+   "tokens_per_s": 149.11548782042757,
+   "mj": 443.1248603445761,
+   "watts": 66.07677971564031,
+   "bus_share": 0.4910043566669705
+  },
+  "10 of 64x64, 16 rows, lanes x2.5|0.5|qwen4_35b_a3b|64|int8|accelforge": {
+   "tokens_per_s": 712.6819198681353,
+   "mj": 98.80879877391695,
+   "watts": 70.41924441005938,
+   "bus_share": 0.35235916841997256
+  },
+  "10 of 64x64, 16 rows, lanes x2.5|0.5|qwen4_35b_a3b|64|int8|analytic": {
+   "tokens_per_s": 705.6528795829017,
+   "mj": 98.8668008796223,
+   "watts": 69.76564273585483,
+   "bus_share": 0.34860200759913346
+  },
+  "10 of 64x64, 16 rows, lanes x2.5|0.5|qwen3_8b|16|int8|accelforge": {
+   "tokens_per_s": 472.12006123146,
+   "mj": 186.68995199219353,
+   "watts": 88.14007156585274,
+   "bus_share": 0.37037847943115393
+  },
+  "10 of 64x64, 16 rows, lanes x2.5|0.5|qwen3_8b|16|int8|analytic": {
+   "tokens_per_s": 479.29588883808,
+   "mj": 175.89954708346028,
+   "watts": 84.3079297655828,
+   "bus_share": 0.3805777987996576
+  },
+  "10 of 64x64, 16 rows, lanes x2.5|0.5|qwen4_35b_a3b|16|bf16|accelforge": {
+   "tokens_per_s": 313.1271889919825,
+   "mj": 278.9934934813492,
+   "watts": 87.36044836086788,
+   "bus_share": 0.5597270396163448
+  },
+  "10 of 64x64, 16 rows, lanes x2.5|0.5|qwen4_35b_a3b|16|bf16|analytic": {
+   "tokens_per_s": 316.78419213312395,
+   "mj": 277.6197455267647,
+   "watts": 87.94554680689961,
+   "bus_share": 0.5660195029938553
+  },
+  "10 of 64x64, 16 rows, lanes x2.5|0.5|qwen3_8b|16|bf16|accelforge": {
+   "tokens_per_s": 295.8274588974545,
+   "mj": 353.5176004425684,
+   "watts": 104.58021341445064,
+   "bus_share": 0.23207682409137215
+  },
+  "10 of 64x64, 16 rows, lanes x2.5|0.5|qwen3_8b|16|bf16|analytic": {
+   "tokens_per_s": 321.4344570246455,
+   "mj": 331.96755654972736,
+   "watts": 106.70581128935991,
+   "bus_share": 0.2548381003790892
+  },
+  "10 of 64x64, 16 rows, lanes x2.5|1|qwen4_35b_a3b|16|int8|accelforge": {
+   "tokens_per_s": 531.5422390870367,
+   "mj": 136.061959074784,
+   "watts": 72.32267838117944,
+   "bus_share": 0.4781915020343217
+  },
+  "10 of 64x64, 16 rows, lanes x2.5|1|qwen4_35b_a3b|16|int8|analytic": {
+   "tokens_per_s": 528.3893723120235,
+   "mj": 136.00904631639756,
+   "watts": 71.86573461187825,
+   "bus_share": 0.47463219191351047
+  },
+  "10 of 64x64, 16 rows, lanes x2.5|1|qwen4_35b_a3b|1|int8|accelforge": {
+   "tokens_per_s": 144.57345597481242,
+   "mj": 458.43861429060814,
+   "watts": 66.27805482029726,
+   "bus_share": 0.32906696026539367
+  },
+  "10 of 64x64, 16 rows, lanes x2.5|1|qwen4_35b_a3b|1|int8|analytic": {
+   "tokens_per_s": 149.11548782042757,
+   "mj": 438.12764798648607,
+   "watts": 65.33161795712145,
+   "bus_share": 0.4910043566669705
+  },
+  "10 of 64x64, 16 rows, lanes x2.5|1|qwen4_35b_a3b|64|int8|accelforge": {
+   "tokens_per_s": 712.6819198681353,
+   "mj": 97.80126518502175,
+   "watts": 69.70119343759391,
+   "bus_share": 0.35235916841997256
+  },
+  "10 of 64x64, 16 rows, lanes x2.5|1|qwen4_35b_a3b|64|int8|analytic": {
+   "tokens_per_s": 705.6528795829017,
+   "mj": 97.86282264120135,
+   "watts": 69.05718260087451,
+   "bus_share": 0.34860200759913346
+  },
+  "10 of 64x64, 16 rows, lanes x2.5|1|qwen3_8b|16|int8|accelforge": {
+   "tokens_per_s": 472.12006123146,
+   "mj": 184.2673882596426,
+   "watts": 86.99633062810368,
+   "bus_share": 0.37037847943115393
+  },
+  "10 of 64x64, 16 rows, lanes x2.5|1|qwen3_8b|16|int8|analytic": {
+   "tokens_per_s": 479.29588883808,
+   "mj": 173.96148792202217,
+   "watts": 83.37902597718053,
+   "bus_share": 0.3805777987996576
+  },
+  "10 of 64x64, 16 rows, lanes x2.5|1|qwen4_35b_a3b|16|bf16|accelforge": {
+   "tokens_per_s": 313.1271889919825,
+   "mj": 276.5367398583046,
+   "watts": 86.59117200483806,
+   "bus_share": 0.5597270396163448
+  },
+  "10 of 64x64, 16 rows, lanes x2.5|1|qwen4_35b_a3b|16|bf16|analytic": {
+   "tokens_per_s": 316.78419213312395,
+   "mj": 275.17614359310295,
+   "watts": 87.17145234244963,
+   "bus_share": 0.5660195029938553
+  },
+  "10 of 64x64, 16 rows, lanes x2.5|1|qwen3_8b|16|bf16|accelforge": {
+   "tokens_per_s": 295.8274588974545,
+   "mj": 349.5109683721997,
+   "watts": 103.39494163033645,
+   "bus_share": 0.23207682409137215
+  },
+  "10 of 64x64, 16 rows, lanes x2.5|1|qwen3_8b|16|bf16|analytic": {
+   "tokens_per_s": 321.4344570246455,
+   "mj": 328.65318517330866,
+   "watts": 105.64045812560275,
+   "bus_share": 0.2548381003790892
+  },
+  "11 of 64x64, 8 rows, lanes x2.5|0.5|qwen4_35b_a3b|16|int8|accelforge": {
+   "tokens_per_s": 543.3219610605385,
+   "mj": 146.57306162429785,
+   "watts": 79.63636328036065,
+   "bus_share": 0.48457567951283176
+  },
+  "11 of 64x64, 8 rows, lanes x2.5|0.5|qwen4_35b_a3b|16|int8|analytic": {
+   "tokens_per_s": 541.1833742034119,
+   "mj": 146.278944825416,
+   "watts": 79.16373293553335,
+   "bus_share": 0.4826683257635621
+  },
+  "11 of 64x64, 8 rows, lanes x2.5|0.5|qwen4_35b_a3b|1|int8|accelforge": {
+   "tokens_per_s": 133.4102444301747,
+   "mj": 520.774640458912,
+   "watts": 69.4766720766598,
+   "bus_share": 0.07542105357721138
+  },
+  "11 of 64x64, 8 rows, lanes x2.5|0.5|qwen4_35b_a3b|1|int8|analytic": {
+   "tokens_per_s": 138.2970151805976,
+   "mj": 505.67480450949967,
+   "watts": 69.933316115696,
+   "bus_share": 0.07812329586988054
+  },
+  "11 of 64x64, 8 rows, lanes x2.5|0.5|qwen4_35b_a3b|64|int8|accelforge": {
+   "tokens_per_s": 737.703088603328,
+   "mj": 103.01062780660052,
+   "watts": 75.99125829189707,
+   "bus_share": 0.35972391253321695
+  },
+  "11 of 64x64, 8 rows, lanes x2.5|0.5|qwen4_35b_a3b|64|int8|analytic": {
+   "tokens_per_s": 730.5648543557064,
+   "mj": 102.94662495907335,
+   "watts": 75.20918606963696,
+   "bus_share": 0.36090465887270695
+  },
+  "11 of 64x64, 8 rows, lanes x2.5|0.5|qwen3_8b|16|int8|accelforge": {
+   "tokens_per_s": 451.19037497080217,
+   "mj": 190.17754023774413,
+   "watts": 85.80627569089259,
+   "bus_share": 0.0
+  },
+  "11 of 64x64, 8 rows, lanes x2.5|0.5|qwen3_8b|16|int8|analytic": {
+   "tokens_per_s": 505.8030844684264,
+   "mj": 178.3403976728123,
+   "watts": 90.20512322823423,
+   "bus_share": 0.4016254212178608
+  },
+  "11 of 64x64, 8 rows, lanes x2.5|0.5|qwen4_35b_a3b|16|bf16|accelforge": {
+   "tokens_per_s": 319.02582180640496,
+   "mj": 295.33872830365334,
+   "watts": 94.22068050833154,
+   "bus_share": 0.5690323175045777
+  },
+  "11 of 64x64, 8 rows, lanes x2.5|0.5|qwen4_35b_a3b|16|bf16|analytic": {
+   "tokens_per_s": 323.952024129811,
+   "mj": 293.40965411675694,
+   "watts": 95.05065135035115,
+   "bus_share": 0.5778189677785647
+  },
+  "11 of 64x64, 8 rows, lanes x2.5|0.5|qwen3_8b|16|bf16|accelforge": {
+   "tokens_per_s": 296.6772547778173,
+   "mj": 351.96853845375267,
+   "watts": 104.42105975661997,
+   "bus_share": 0.0
+  },
+  "11 of 64x64, 8 rows, lanes x2.5|0.5|qwen3_8b|16|bf16|analytic": {
+   "tokens_per_s": 344.8052817108893,
+   "mj": 330.0506599951965,
+   "watts": 113.80321079850867,
+   "bus_share": 0.27336682772803184
+  },
+  "11 of 64x64, 8 rows, lanes x2.5|1|qwen4_35b_a3b|16|int8|accelforge": {
+   "tokens_per_s": 543.3219610605385,
+   "mj": 144.61753312349364,
+   "watts": 78.57388170039395,
+   "bus_share": 0.48457567951283176
+  },
+  "11 of 64x64, 8 rows, lanes x2.5|1|qwen4_35b_a3b|16|int8|analytic": {
+   "tokens_per_s": 541.1833742034119,
+   "mj": 144.32839912536758,
+   "watts": 78.10813003204318,
+   "bus_share": 0.4826683257635621
+  },
+  "11 of 64x64, 8 rows, lanes x2.5|1|qwen4_35b_a3b|1|int8|accelforge": {
+   "tokens_per_s": 133.4102444301747,
+   "mj": 512.6156562222519,
+   "watts": 68.38817999534504,
+   "bus_share": 0.07542105357721138
+  },
+  "11 of 64x64, 8 rows, lanes x2.5|1|qwen4_35b_a3b|1|int8|analytic": {
+   "tokens_per_s": 138.2970151805976,
+   "mj": 497.90833662524886,
+   "watts": 68.85923678880815,
+   "bus_share": 0.07812329586988054
+  },
+  "11 of 64x64, 8 rows, lanes x2.5|1|qwen4_35b_a3b|64|int8|accelforge": {
+   "tokens_per_s": 737.703088603328,
+   "mj": 101.66079527456672,
+   "watts": 74.99548266391848,
+   "bus_share": 0.35972391253321695
+  },
+  "11 of 64x64, 8 rows, lanes x2.5|1|qwen4_35b_a3b|64|int8|analytic": {
+   "tokens_per_s": 730.5648543557064,
+   "mj": 101.59966918695828,
+   "watts": 74.22514752215814,
+   "bus_share": 0.36090465887270695
+  },
+  "11 of 64x64, 8 rows, lanes x2.5|1|qwen3_8b|16|int8|accelforge": {
+   "tokens_per_s": 451.19037497080217,
+   "mj": 187.5890558840829,
+   "watts": 84.63837646475814,
+   "bus_share": 0.0
+  },
+  "11 of 64x64, 8 rows, lanes x2.5|1|qwen3_8b|16|int8|analytic": {
+   "tokens_per_s": 505.8030844684264,
+   "mj": 175.968443956593,
+   "watts": 89.00538172235417,
+   "bus_share": 0.4016254212178608
+  },
+  "11 of 64x64, 8 rows, lanes x2.5|1|qwen4_35b_a3b|16|bf16|accelforge": {
+   "tokens_per_s": 319.02582180640496,
+   "mj": 291.62476187901893,
+   "watts": 93.03582931755116,
+   "bus_share": 0.5690323175045777
+  },
+  "11 of 64x64, 8 rows, lanes x2.5|1|qwen4_35b_a3b|16|bf16|analytic": {
+   "tokens_per_s": 323.952024129811,
+   "mj": 289.7218913934397,
+   "watts": 93.85599315162204,
+   "bus_share": 0.5778189677785647
+  },
+  "11 of 64x64, 8 rows, lanes x2.5|1|qwen3_8b|16|bf16|accelforge": {
+   "tokens_per_s": 296.6772547778173,
+   "mj": 347.7685438420528,
+   "watts": 103.17501688513923,
+   "bus_share": 0.0
+  },
+  "11 of 64x64, 8 rows, lanes x2.5|1|qwen3_8b|16|bf16|analytic": {
+   "tokens_per_s": 344.8052817108893,
+   "mj": 326.256217275295,
+   "watts": 112.4948669075372,
+   "bus_share": 0.27336682772803184
+  },
+  "11 of 128x32, 16 rows, lanes x2.5|0.5|qwen4_35b_a3b|16|int8|accelforge": {
+   "tokens_per_s": 554.8458676412725,
+   "mj": 144.24132186182712,
+   "watts": 80.03170137814952,
+   "bus_share": 0.4948535722950442
+  },
+  "11 of 128x32, 16 rows, lanes x2.5|0.5|qwen4_35b_a3b|16|int8|analytic": {
+   "tokens_per_s": 564.1272011644137,
+   "mj": 142.9002027827311,
+   "watts": 80.61389144164926,
+   "bus_share": 0.5031313685578391
+  },
+  "11 of 128x32, 16 rows, lanes x2.5|0.5|qwen4_35b_a3b|1|int8|accelforge": {
+   "tokens_per_s": 127.46251272922329,
+   "mj": 535.1578457625678,
+   "watts": 68.21256372765502,
+   "bus_share": 0.07205861171079894
+  },
+  "11 of 128x32, 16 rows, lanes x2.5|0.5|qwen4_35b_a3b|1|int8|analytic": {
+   "tokens_per_s": 139.43091811628435,
+   "mj": 502.2790808311431,
+   "watts": 70.03323339088968,
+   "bus_share": 0.07876383199726333
+  },
+  "11 of 128x32, 16 rows, lanes x2.5|0.5|qwen4_35b_a3b|64|int8|accelforge": {
+   "tokens_per_s": 772.4100451900084,
+   "mj": 100.42393845448858,
+   "watts": 77.56845883979015,
+   "bus_share": 0.3766479601729233
+  },
+  "11 of 128x32, 16 rows, lanes x2.5|0.5|qwen4_35b_a3b|64|int8|analytic": {
+   "tokens_per_s": 784.0793644542497,
+   "mj": 98.86329771829556,
+   "watts": 77.51667164281244,
+   "bus_share": 0.38491095384135937
+  },
+  "11 of 128x32, 16 rows, lanes x2.5|0.5|qwen3_8b|16|int8|accelforge": {
+   "tokens_per_s": 431.7099493031074,
+   "mj": 201.46529197535952,
+   "watts": 86.9745709850182,
+   "bus_share": 0.0
+  },
+  "11 of 128x32, 16 rows, lanes x2.5|0.5|qwen3_8b|16|int8|analytic": {
+   "tokens_per_s": 532.3743737149729,
+   "mj": 180.61285783666025,
+   "watts": 96.15365707566345,
+   "bus_share": 0.4227239585017156
+  },
+  "11 of 128x32, 16 rows, lanes x2.5|0.5|qwen4_35b_a3b|16|bf16|accelforge": {
+   "tokens_per_s": 317.40229593544166,
+   "mj": 313.3761484067163,
+   "watts": 99.46630899569746,
+   "bus_share": 0.5179480584088809
+  },
+  "11 of 128x32, 16 rows, lanes x2.5|0.5|qwen4_35b_a3b|16|bf16|analytic": {
+   "tokens_per_s": 322.9517686717826,
+   "mj": 310.93309991857774,
+   "watts": 100.41639455730478,
+   "bus_share": 0.5270038802028274
+  },
+  "11 of 128x32, 16 rows, lanes x2.5|0.5|qwen3_8b|16|bf16|accelforge": {
+   "tokens_per_s": 251.8644020010768,
+   "mj": 412.4017385874307,
+   "watts": 103.86931727352764,
+   "bus_share": 0.0
+  },
+  "11 of 128x32, 16 rows, lanes x2.5|0.5|qwen3_8b|16|bf16|analytic": {
+   "tokens_per_s": 343.1038828816264,
+   "mj": 358.2961755529456,
+   "watts": 122.93280905385251,
+   "bus_share": 0.27201793307552546
+  },
+  "6 of 128x64, 16 rows, lanes x2|0.5|qwen4_35b_a3b|16|int8|accelforge": {
+   "tokens_per_s": 549.493885206947,
+   "mj": 145.26638776975952,
+   "watts": 79.82299180558408,
+   "bus_share": 0.49011972781409735
+  },
+  "6 of 128x64, 16 rows, lanes x2|0.5|qwen4_35b_a3b|16|int8|analytic": {
+   "tokens_per_s": 559.778038833409,
+   "mj": 143.73398963078137,
+   "watts": 80.45913082922036,
+   "bus_share": 0.49929265350425617
+  },
+  "6 of 128x64, 16 rows, lanes x2|0.5|qwen4_35b_a3b|1|int8|accelforge": {
+   "tokens_per_s": 133.16680028320363,
+   "mj": 536.6279933812639,
+   "watts": 71.46103282097909,
+   "bus_share": 0.17950011023071208
+  },
+  "6 of 128x64, 16 rows, lanes x2|0.5|qwen4_35b_a3b|1|int8|analytic": {
+   "tokens_per_s": 150.70595473127315,
+   "mj": 492.5180527178787,
+   "watts": 74.22540335723544,
+   "bus_share": 0.31215152955449643
+  },
+  "6 of 128x64, 16 rows, lanes x2|0.5|qwen4_35b_a3b|64|int8|accelforge": {
+   "tokens_per_s": 747.8073754910408,
+   "mj": 100.91954305470787,
+   "watts": 75.4683786274962,
+   "bus_share": 0.36468217761140337
+  },
+  "6 of 128x64, 16 rows, lanes x2|0.5|qwen4_35b_a3b|64|int8|analytic": {
+   "tokens_per_s": 760.7734751692191,
+   "mj": 99.84507957815917,
+   "watts": 75.95948816922339,
+   "bus_share": 0.37585998970707146
+  },
+  "6 of 128x64, 16 rows, lanes x2|0.5|qwen3_8b|16|int8|accelforge": {
+   "tokens_per_s": 474.74563976814767,
+   "mj": 197.03746348906193,
+   "watts": 93.54267666240774,
+   "bus_share": 0.0
+  },
+  "6 of 128x64, 16 rows, lanes x2|0.5|qwen3_8b|16|int8|analytic": {
+   "tokens_per_s": 544.2247238271661,
+   "mj": 177.11990051175906,
+   "watts": 96.39302894030722,
+   "bus_share": 0.4488855732092164
+  },
+  "6 of 128x64, 16 rows, lanes x2|0.5|qwen4_35b_a3b|16|bf16|accelforge": {
+   "tokens_per_s": 319.1512189395669,
+   "mj": 308.3310034789134,
+   "watts": 98.40421559715504,
+   "bus_share": 0.5693051348830706
+  },
+  "6 of 128x64, 16 rows, lanes x2|0.5|qwen4_35b_a3b|16|bf16|analytic": {
+   "tokens_per_s": 324.9548328770098,
+   "mj": 305.739918515793,
+   "watts": 99.35166412513011,
+   "bus_share": 0.5796576794431176
+  },
+  "6 of 128x64, 16 rows, lanes x2|0.5|qwen3_8b|16|bf16|accelforge": {
+   "tokens_per_s": 276.1410671779484,
+   "mj": 391.5315114129872,
+   "watts": 108.11792939537736,
+   "bus_share": 0.0
+  },
+  "6 of 128x64, 16 rows, lanes x2|0.5|qwen3_8b|16|bf16|analytic": {
+   "tokens_per_s": 358.87127368854414,
+   "mj": 340.20417720648044,
+   "watts": 122.08950638825281,
+   "bus_share": 0.2954775641689703
+  },
+  "8 of 64x64, twice D's ports, lanes x5.5|1|qwen4_35b_a3b|16|int8|accelforge": {
+   "tokens_per_s": 546.9410256558258,
+   "mj": 139.43509014631448,
+   "watts": 76.26277121703777,
+   "bus_share": 0.5650307486836101
+  },
+  "8 of 64x64, twice D's ports, lanes x5.5|1|qwen4_35b_a3b|16|int8|analytic": {
+   "tokens_per_s": 547.2251749664246,
+   "mj": 139.32357222574268,
+   "watts": 76.24136618817934,
+   "bus_share": 0.5688162527088932
+  },
+  "8 of 64x64, twice D's ports, lanes x5.5|1|qwen4_35b_a3b|1|int8|accelforge": {
+   "tokens_per_s": 155.86597322641302,
+   "mj": 452.2098169354256,
+   "watts": 70.48412321917817,
+   "bus_share": 0.4619483551595896
+  },
+  "8 of 64x64, twice D's ports, lanes x5.5|1|qwen4_35b_a3b|1|int8|analytic": {
+   "tokens_per_s": 155.79897531200146,
+   "mj": 447.263897999696,
+   "watts": 69.68325700240416,
+   "bus_share": 0.5053289074303462
+  },
+  "8 of 64x64, twice D's ports, lanes x5.5|1|qwen4_35b_a3b|64|int8|accelforge": {
+   "tokens_per_s": 737.2721767824039,
+   "mj": 100.10390521119521,
+   "watts": 73.80382409947731,
+   "bus_share": 0.4637751828000094
+  },
+  "8 of 64x64, twice D's ports, lanes x5.5|1|qwen4_35b_a3b|64|int8|analytic": {
+   "tokens_per_s": 737.8987295808487,
+   "mj": 99.78458836488828,
+   "watts": 73.63092098619899,
+   "bus_share": 0.4688779947614269
+  },
+  "8 of 64x64, twice D's ports, lanes x5.5|1|qwen3_8b|16|int8|accelforge": {
+   "tokens_per_s": 437.96978929644723,
+   "mj": 190.2607712391161,
+   "watts": 83.32846989097523,
+   "bus_share": 0.32676298894181854
+  },
+  "8 of 64x64, twice D's ports, lanes x5.5|1|qwen3_8b|16|int8|analytic": {
+   "tokens_per_s": 464.53157257887165,
+   "mj": 182.08789081632273,
+   "watts": 84.58557426847628,
+   "bus_share": 0.33797731912259676
+  },
+  "8 of 64x64, twice D's ports, lanes x5.5|1|qwen4_35b_a3b|16|bf16|accelforge": {
+   "tokens_per_s": 309.3323021436013,
+   "mj": 288.1434866568007,
+   "watts": 89.13208807523222,
+   "bus_share": 0.5968392704124748
+  },
+  "8 of 64x64, twice D's ports, lanes x5.5|1|qwen4_35b_a3b|16|bf16|analytic": {
+   "tokens_per_s": 313.1564388515049,
+   "mj": 285.96432962469885,
+   "watts": 89.55157110382859,
+   "bus_share": 0.6051884391229451
+  },
+  "8 of 64x64, twice D's ports, lanes x5.5|1|qwen3_8b|16|bf16|accelforge": {
+   "tokens_per_s": 256.9403580980778,
+   "mj": 371.4515588335161,
+   "watts": 95.44089654277285,
+   "bus_share": 0.19169952230444898
+  },
+  "8 of 64x64, twice D's ports, lanes x5.5|1|qwen3_8b|16|bf16|analytic": {
+   "tokens_per_s": 281.8115276564605,
+   "mj": 352.9698473688803,
+   "watts": 99.47097190369186,
+   "bus_share": 0.20485307658701662
+  },
+  "12 of 64x64, 8 rows, lanes x4|1|qwen4_35b_a3b|16|int8|accelforge": {
+   "tokens_per_s": 566.0551123371879,
+   "mj": 146.15957806299977,
+   "watts": 82.73437637960733,
+   "bus_share": 0.5848571344219422
+  },
+  "12 of 64x64, 8 rows, lanes x4|1|qwen4_35b_a3b|16|int8|analytic": {
+   "tokens_per_s": 564.7179819048007,
+   "mj": 145.82837204974342,
+   "watts": 82.35190396839354,
+   "bus_share": 0.5834755900175371
+  },
+  "12 of 64x64, 8 rows, lanes x4|1|qwen4_35b_a3b|1|int8|accelforge": {
+   "tokens_per_s": 132.04545908360558,
+   "mj": 542.1283027062358,
+   "watts": 71.5855806130608,
+   "bus_share": 0.3526523259433803
+  },
+  "12 of 64x64, 8 rows, lanes x4|1|qwen4_35b_a3b|1|int8|analytic": {
+   "tokens_per_s": 139.44935219558948,
+   "mj": 519.6058020551417,
+   "watts": 72.45869249365921,
+   "bus_share": 0.30876786043660237
+  },
+  "12 of 64x64, 8 rows, lanes x4|1|qwen4_35b_a3b|64|int8|accelforge": {
+   "tokens_per_s": 783.6445899672675,
+   "mj": 101.98865905961695,
+   "watts": 79.92286091008496,
+   "bus_share": 0.49283201403704846
+  },
+  "12 of 64x64, 8 rows, lanes x4|1|qwen4_35b_a3b|64|int8|analytic": {
+   "tokens_per_s": 778.5704282703159,
+   "mj": 101.77629543941228,
+   "watts": 79.24001392802941,
+   "bus_share": 0.49460910555499704
+  },
+  "12 of 64x64, 8 rows, lanes x4|1|qwen3_8b|16|int8|accelforge": {
+   "tokens_per_s": 483.50548255250055,
+   "mj": 187.07512957233777,
+   "watts": 90.45185079744475,
+   "bus_share": 0.45898467952603184
+  },
+  "12 of 64x64, 8 rows, lanes x4|1|qwen3_8b|16|int8|analytic": {
+   "tokens_per_s": 544.5148492614301,
+   "mj": 175.69947523323265,
+   "watts": 95.67097327193603,
+   "bus_share": 0.40756740540636915
+  },
+  "12 of 64x64, 8 rows, lanes x4|1|qwen4_35b_a3b|16|bf16|accelforge": {
+   "tokens_per_s": 328.21388791080363,
+   "mj": 295.01442525335307,
+   "watts": 96.82783150217419,
+   "bus_share": 0.6320210045334353
+  },
+  "12 of 64x64, 8 rows, lanes x4|1|qwen4_35b_a3b|16|bf16|analytic": {
+   "tokens_per_s": 333.4924121824242,
+   "mj": 292.96844283295195,
+   "watts": 97.70275269368979,
+   "bus_share": 0.6421855293615572
+  },
+  "12 of 64x64, 8 rows, lanes x4|1|qwen3_8b|16|bf16|accelforge": {
+   "tokens_per_s": 321.56697734658076,
+   "mj": 345.1749551366171,
+   "watts": 110.99686697902358,
+   "bus_share": 0.30516292346048607
+  },
+  "12 of 64x64, 8 rows, lanes x4|1|qwen3_8b|16|bf16|analytic": {
+   "tokens_per_s": 373.4440062476618,
+   "mj": 324.1232278049545,
+   "watts": 121.04187670940573,
+   "bus_share": 0.2792177469533244
+  },
+  "14 of 64x64, 16 rows, lanes x3|1|qwen4_35b_a3b|16|int8|accelforge": {
+   "tokens_per_s": 565.5263044780221,
+   "mj": 136.24094011331536,
+   "watts": 77.04783538089475,
+   "bus_share": 0.5904901476705239
+  },
+  "14 of 64x64, 16 rows, lanes x3|1|qwen4_35b_a3b|16|int8|analytic": {
+   "tokens_per_s": 565.5878242195415,
+   "mj": 135.7718246712421,
+   "watts": 76.79089090612487,
+   "bus_share": 0.5880266037667791
+  },
+  "14 of 64x64, 16 rows, lanes x3|1|qwen4_35b_a3b|1|int8|accelforge": {
+   "tokens_per_s": 133.32840737580207,
+   "mj": 524.2254566613136,
+   "watts": 69.8941452425055,
+   "bus_share": 0.613577452300735
+  },
+  "14 of 64x64, 16 rows, lanes x3|1|qwen4_35b_a3b|1|int8|analytic": {
+   "tokens_per_s": 140.8442944695599,
+   "mj": 477.41624522704694,
+   "watts": 67.24135422730983,
+   "bus_share": 0.4846683837050661
+  },
+  "14 of 64x64, 16 rows, lanes x3|1|qwen4_35b_a3b|64|int8|accelforge": {
+   "tokens_per_s": 788.8434315298235,
+   "mj": 96.56425678445862,
+   "watts": 76.17407968497939,
+   "bus_share": 0.5014453514458336
+  },
+  "14 of 64x64, 16 rows, lanes x3|1|qwen4_35b_a3b|64|int8|analytic": {
+   "tokens_per_s": 786.2309644018891,
+   "mj": 96.23213948327262,
+   "watts": 75.66068783239054,
+   "bus_share": 0.499470460990535
+  },
+  "14 of 64x64, 16 rows, lanes x3|1|qwen3_8b|16|int8|accelforge": {
+   "tokens_per_s": 542.9602686138525,
+   "mj": 178.62829961737168,
+   "watts": 96.98806954228384,
+   "bus_share": 0.46625144699388316
+  },
+  "14 of 64x64, 16 rows, lanes x3|1|qwen3_8b|16|int8|analytic": {
+   "tokens_per_s": 581.0426137693277,
+   "mj": 164.89591654286144,
+   "watts": 95.81155434795313,
+   "bus_share": 0.4499651137836065
+  },
+  "14 of 64x64, 16 rows, lanes x3|1|qwen4_35b_a3b|16|bf16|accelforge": {
+   "tokens_per_s": 333.75972046954945,
+   "mj": 275.9561721743749,
+   "watts": 92.10305488676622,
+   "bus_share": 0.6446305132298485
+  },
+  "14 of 64x64, 16 rows, lanes x3|1|qwen4_35b_a3b|16|bf16|analytic": {
+   "tokens_per_s": 339.3296768321642,
+   "mj": 273.85598166832887,
+   "watts": 92.92746175806911,
+   "bus_share": 0.6545993289164868
+  },
+  "14 of 64x64, 16 rows, lanes x3|1|qwen3_8b|16|bf16|accelforge": {
+   "tokens_per_s": 357.5376600249051,
+   "mj": 337.0917168418327,
+   "watts": 120.52298365340677,
+   "bus_share": 0.3070251378926882
+  },
+  "14 of 64x64, 16 rows, lanes x3|1|qwen3_8b|16|bf16|analytic": {
+   "tokens_per_s": 401.14658890143846,
+   "mj": 313.85965236782016,
+   "watts": 125.90372894114235,
+   "bus_share": 0.31022769854621857
+  },
+  "16 of 64x64, 8 rows, lanes x3.5|1|qwen4_35b_a3b|16|int8|accelforge": {
+   "tokens_per_s": 586.6636780242385,
+   "mj": 144.72495009435707,
+   "watts": 84.90487152422988,
+   "bus_share": 0.609569156903409
+  },
+  "16 of 64x64, 8 rows, lanes x3.5|1|qwen4_35b_a3b|16|int8|analytic": {
+   "tokens_per_s": 586.2982747200788,
+   "mj": 144.1634384406203,
+   "watts": 84.52277523544997,
+   "bus_share": 0.6092960005272445
+  },
+  "16 of 64x64, 8 rows, lanes x3.5|1|qwen4_35b_a3b|1|int8|accelforge": {
+   "tokens_per_s": 129.43057757729417,
+   "mj": 581.7929568668956,
+   "watts": 75.30179843768408,
+   "bus_share": 0.4651391776471307
+  },
+  "16 of 64x64, 8 rows, lanes x3.5|1|qwen4_35b_a3b|1|int8|analytic": {
+   "tokens_per_s": 134.40273684845934,
+   "mj": 539.0002366157735,
+   "watts": 72.44310696312712,
+   "bus_share": 0.4360004630252803
+  },
+  "16 of 64x64, 8 rows, lanes x3.5|1|qwen4_35b_a3b|64|int8|accelforge": {
+   "tokens_per_s": 833.026915156293,
+   "mj": 101.05207982245136,
+   "watts": 84.17910232462414,
+   "bus_share": 0.5291364878766932
+  },
+  "16 of 64x64, 8 rows, lanes x3.5|1|qwen4_35b_a3b|64|int8|analytic": {
+   "tokens_per_s": 829.3223241268839,
+   "mj": 99.86267234887603,
+   "watts": 82.81834352589138,
+   "bus_share": 0.5269340055829747
+  },
+  "16 of 64x64, 8 rows, lanes x3.5|1|qwen3_8b|16|int8|accelforge": {
+   "tokens_per_s": 606.1381943212863,
+   "mj": 176.0123080413547,
+   "watts": 106.68778257450873,
+   "bus_share": 0.50547394385008
+  },
+  "16 of 64x64, 8 rows, lanes x3.5|1|qwen3_8b|16|int8|analytic": {
+   "tokens_per_s": 638.5909058042057,
+   "mj": 164.98595935267136,
+   "watts": 105.35853322799827,
+   "bus_share": 0.4850642180598146
+  },
+  "16 of 64x64, 8 rows, lanes x3.5|1|qwen4_35b_a3b|16|bf16|accelforge": {
+   "tokens_per_s": 349.91514899343497,
+   "mj": 290.51242352660216,
+   "watts": 101.65469796275488,
+   "bus_share": 0.675001587261654
+  },
+  "16 of 64x64, 8 rows, lanes x3.5|1|qwen4_35b_a3b|16|bf16|analytic": {
+   "tokens_per_s": 350.1355194491343,
+   "mj": 289.4496846325858,
+   "watts": 101.34661568321852,
+   "bus_share": 0.6754266914842363
+  },
+  "16 of 64x64, 8 rows, lanes x3.5|1|qwen3_8b|16|bf16|accelforge": {
+   "tokens_per_s": 407.34537047288126,
+   "mj": 327.33812548628725,
+   "watts": 133.3396699961102,
+   "bus_share": 0.33969558897794805
+  },
+  "16 of 64x64, 8 rows, lanes x3.5|1|qwen3_8b|16|bf16|analytic": {
+   "tokens_per_s": 455.6447014000673,
+   "mj": 307.4953405232555,
+   "watts": 140.10862261463075,
+   "bus_share": 0.3456747852024362
+  },
+  "16 of 64x64, 16 rows, lanes x2.5|1|qwen4_35b_a3b|16|int8|accelforge": {
+   "tokens_per_s": 571.1655775919509,
+   "mj": 134.8344835225739,
+   "watts": 77.01281566048328,
+   "bus_share": 0.5129871510988266
+  },
+  "16 of 64x64, 16 rows, lanes x2.5|1|qwen4_35b_a3b|16|int8|analytic": {
+   "tokens_per_s": 570.8388516356665,
+   "mj": 134.26752522655403,
+   "watts": 76.64511991228899,
+   "bus_share": 0.5127974102275754
+  },
+  "16 of 64x64, 16 rows, lanes x2.5|1|qwen4_35b_a3b|1|int8|accelforge": {
+   "tokens_per_s": 132.4375154174323,
+   "mj": 524.5361374625217,
+   "watts": 69.46826279219312,
+   "bus_share": 0.5788070662789218
+  },
+  "16 of 64x64, 16 rows, lanes x2.5|1|qwen4_35b_a3b|1|int8|analytic": {
+   "tokens_per_s": 136.46398847661345,
+   "mj": 484.37982435074167,
+   "watts": 66.10040276850366,
+   "bus_share": 0.4699204382428813
+  },
+  "16 of 64x64, 16 rows, lanes x2.5|1|qwen4_35b_a3b|64|int8|accelforge": {
+   "tokens_per_s": 802.225392639147,
+   "mj": 96.17371489673185,
+   "watts": 77.1529961945961,
+   "bus_share": 0.3962741125816445
+  },
+  "16 of 64x64, 16 rows, lanes x2.5|1|qwen4_35b_a3b|64|int8|analytic": {
+   "tokens_per_s": 798.8443951452628,
+   "mj": 94.97121923794347,
+   "watts": 75.86722618834308,
+   "bus_share": 0.39474913329747463
+  },
+  "16 of 64x64, 16 rows, lanes x2.5|1|qwen3_8b|16|int8|accelforge": {
+   "tokens_per_s": 614.5449033887862,
+   "mj": 168.08416996828828,
+   "watts": 103.29526999434606,
+   "bus_share": 0.49500551935972287
+  },
+  "16 of 64x64, 16 rows, lanes x2.5|1|qwen3_8b|16|int8|analytic": {
+   "tokens_per_s": 620.472375184068,
+   "mj": 158.99250867992617,
+   "watts": 98.65045949710735,
+   "bus_share": 0.4927073756985007
+  },
+  "16 of 64x64, 16 rows, lanes x2.5|1|qwen4_35b_a3b|16|bf16|accelforge": {
+   "tokens_per_s": 345.1075147070027,
+   "mj": 272.74698732277915,
+   "watts": 94.12703493878668,
+   "bus_share": 0.61674420750834
+  },
+  "16 of 64x64, 16 rows, lanes x2.5|1|qwen4_35b_a3b|16|bf16|analytic": {
+   "tokens_per_s": 345.31648101658857,
+   "mj": 271.6921662921211,
+   "watts": 93.81978278376906,
+   "bus_share": 0.6171176527551376
+  },
+  "16 of 64x64, 16 rows, lanes x2.5|1|qwen3_8b|16|bf16|accelforge": {
+   "tokens_per_s": 411.44051440456224,
+   "mj": 320.5492724841484,
+   "watts": 131.8869575628862,
+   "bus_share": 0.3314083712929515
+  },
+  "16 of 64x64, 16 rows, lanes x2.5|1|qwen3_8b|16|bf16|analytic": {
+   "tokens_per_s": 446.9496834248966,
+   "mj": 302.72143883355807,
+   "watts": 135.30125125258797,
+   "bus_share": 0.35437042643759237
+  },
+  "16 of 128x32, 16 rows, lanes x2.5|1|qwen4_35b_a3b|16|int8|accelforge": {
+   "tokens_per_s": 595.0689956574364,
+   "mj": 139.8661757080858,
+   "watts": 83.23002470505713,
+   "bus_share": 0.5307666369389443
+  },
+  "16 of 128x32, 16 rows, lanes x2.5|1|qwen4_35b_a3b|16|int8|analytic": {
+   "tokens_per_s": 595.0351341411805,
+   "mj": 139.76685701613115,
+   "watts": 83.1661905130848,
+   "bus_share": 0.5307364344527857
+  },
+  "16 of 128x32, 16 rows, lanes x2.5|1|qwen4_35b_a3b|1|int8|accelforge": {
+   "tokens_per_s": 130.6093677423165,
+   "mj": 551.1304947050459,
+   "watts": 71.98280545693615,
+   "bus_share": 0.2596528328312236
+  },
+  "16 of 128x32, 16 rows, lanes x2.5|1|qwen4_35b_a3b|1|int8|analytic": {
+   "tokens_per_s": 134.81706647009753,
+   "mj": 524.6431872279667,
+   "watts": 70.7308554455966,
+   "bus_share": 0.4184313891441366
+  },
+  "16 of 128x32, 16 rows, lanes x2.5|1|qwen4_35b_a3b|64|int8|accelforge": {
+   "tokens_per_s": 859.590105548257,
+   "mj": 97.32998703513876,
+   "watts": 83.66389382854541,
+   "bus_share": 0.4192814177548624
+  },
+  "16 of 128x32, 16 rows, lanes x2.5|1|qwen4_35b_a3b|64|int8|analytic": {
+   "tokens_per_s": 860.1475562569719,
+   "mj": 95.31955614147554,
+   "watts": 81.98888327858943,
+   "bus_share": 0.4250421038237837
+  },
+  "16 of 128x32, 16 rows, lanes x2.5|1|qwen3_8b|16|int8|accelforge": {
+   "tokens_per_s": 585.4336194129598,
+   "mj": 182.86046459715783,
+   "watts": 107.0526636366495,
+   "bus_share": 0.4953190678918369
+  },
+  "16 of 128x32, 16 rows, lanes x2.5|1|qwen3_8b|16|int8|analytic": {
+   "tokens_per_s": 646.4231828877187,
+   "mj": 168.3429368299768,
+   "watts": 108.82077704229975,
+   "bus_share": 0.5133145048347963
+  },
+  "16 of 128x32, 16 rows, lanes x2.5|1|qwen4_35b_a3b|16|bf16|accelforge": {
+   "tokens_per_s": 336.72081222312346,
+   "mj": 310.0518130333016,
+   "watts": 104.40089831582533,
+   "bus_share": 0.6242513671442504
+  },
+  "16 of 128x32, 16 rows, lanes x2.5|1|qwen4_35b_a3b|16|bf16|analytic": {
+   "tokens_per_s": 344.34226039656664,
+   "mj": 305.1802298271509,
+   "watts": 105.08645016702486,
+   "bus_share": 0.6143092349204252
+  },
+  "16 of 128x32, 16 rows, lanes x2.5|1|qwen3_8b|16|bf16|accelforge": {
+   "tokens_per_s": 351.92383867910985,
+   "mj": 376.04483679207846,
+   "watts": 132.3391424793276,
+   "bus_share": 0.2976766191384211
+  },
+  "16 of 128x32, 16 rows, lanes x2.5|1|qwen3_8b|16|bf16|analytic": {
+   "tokens_per_s": 444.0951100408982,
+   "mj": 334.8557624870743,
+   "watts": 148.7078066895261,
+   "bus_share": 0.35210713724666287
+  },
+  "8 of 128x64, 16 rows, lanes x3|1|qwen4_35b_a3b|16|int8|accelforge": {
+   "tokens_per_s": 621.7367301985162,
+   "mj": 139.7314871737507,
+   "watts": 86.87619794118366,
+   "bus_share": 0.642157405939599
+  },
+  "8 of 128x64, 16 rows, lanes x3|1|qwen4_35b_a3b|16|int8|analytic": {
+   "tokens_per_s": 623.122925818699,
+   "mj": 139.40392210282894,
+   "watts": 86.86577981131677,
+   "bus_share": 0.6435891305592739
+  },
+  "8 of 128x64, 16 rows, lanes x3|1|qwen4_35b_a3b|1|int8|accelforge": {
+   "tokens_per_s": 151.64008882612873,
+   "mj": 510.0050676800022,
+   "watts": 77.33721376477132,
+   "bus_share": 0.4917606294192941
+  },
+  "8 of 128x64, 16 rows, lanes x3|1|qwen4_35b_a3b|1|int8|analytic": {
+   "tokens_per_s": 151.85567436600437,
+   "mj": 508.6301759256009,
+   "watts": 77.23837836808157,
+   "bus_share": 0.4926653417784486
+  },
+  "8 of 128x64, 16 rows, lanes x3|1|qwen4_35b_a3b|64|int8|accelforge": {
+   "tokens_per_s": 890.8764362979264,
+   "mj": 95.34554459262374,
+   "watts": 84.94109898356166,
+   "bus_share": 0.5601867677965898
+  },
+  "8 of 128x64, 16 rows, lanes x3|1|qwen4_35b_a3b|64|int8|analytic": {
+   "tokens_per_s": 894.199697571592,
+   "mj": 94.78767409405059,
+   "watts": 84.75910950841467,
+   "bus_share": 0.5679825207765152
+  },
+  "8 of 128x64, 16 rows, lanes x3|1|qwen3_8b|16|int8|accelforge": {
+   "tokens_per_s": 612.2278309264374,
+   "mj": 181.19529402404027,
+   "watts": 110.93280183441624,
+   "bus_share": 0.4599614108130656
+  },
+  "8 of 128x64, 16 rows, lanes x3|1|qwen3_8b|16|int8|analytic": {
+   "tokens_per_s": 656.724104050359,
+   "mj": 167.12324430402143,
+   "watts": 109.75386288154773,
+   "bus_share": 0.5084440889012541
+  },
+  "8 of 128x64, 16 rows, lanes x3|1|qwen4_35b_a3b|16|bf16|accelforge": {
+   "tokens_per_s": 346.84317894632466,
+   "mj": 303.7790188166963,
+   "watts": 105.3636805835783,
+   "bus_share": 0.6680074177676913
+  },
+  "8 of 128x64, 16 rows, lanes x3|1|qwen4_35b_a3b|16|bf16|analytic": {
+   "tokens_per_s": 352.56363542167725,
+   "mj": 300.97596481010476,
+   "watts": 106.11318032799734,
+   "bus_share": 0.6790248100374818
+  },
+  "8 of 128x64, 16 rows, lanes x3|1|qwen3_8b|16|bf16|accelforge": {
+   "tokens_per_s": 361.92241894995703,
+   "mj": 363.21838283907755,
+   "watts": 131.4568757242105,
+   "bus_share": 0.27190914560873986
+  },
+  "8 of 128x64, 16 rows, lanes x3|1|qwen3_8b|16|bf16|analytic": {
+   "tokens_per_s": 448.85656633086614,
+   "mj": 322.39609445311095,
+   "watts": 144.709603954705,
+   "bus_share": 0.3470358058379232
+  },
+  "8 of 128x64, 16 rows, lanes x2|1|qwen4_35b_a3b|16|int8|accelforge": {
+   "tokens_per_s": 585.4845235909648,
+   "mj": 140.78209625289816,
+   "watts": 82.42573855476545,
+   "bus_share": 0.5222181242716022
+  },
+  "8 of 128x64, 16 rows, lanes x2|1|qwen4_35b_a3b|16|int8|analytic": {
+   "tokens_per_s": 586.6773271698343,
+   "mj": 140.46375100035257,
+   "watts": 82.40689800113599,
+   "bus_share": 0.5232820356518061
+  },
+  "8 of 128x64, 16 rows, lanes x2|1|qwen4_35b_a3b|1|int8|accelforge": {
+   "tokens_per_s": 149.57337278122867,
+   "mj": 503.01693955653184,
+   "watts": 75.2379402155619,
+   "bus_share": 0.4640677325686753
+  },
+  "8 of 128x64, 16 rows, lanes x2|1|qwen4_35b_a3b|1|int8|analytic": {
+   "tokens_per_s": 149.7777112343734,
+   "mj": 501.65643410674187,
+   "watts": 75.13695252650506,
+   "bus_share": 0.46490448191064404
+  },
+  "8 of 128x64, 16 rows, lanes x2|1|qwen4_35b_a3b|64|int8|accelforge": {
+   "tokens_per_s": 814.4658199917924,
+   "mj": 97.20551721592165,
+   "watts": 79.17057128699192,
+   "bus_share": 0.39727118950633866
+  },
+  "8 of 128x64, 16 rows, lanes x2|1|qwen4_35b_a3b|64|int8|analytic": {
+   "tokens_per_s": 817.1646099356649,
+   "mj": 96.65538040851766,
+   "watts": 78.98335622970964,
+   "bus_share": 0.40380207145950525
+  },
+  "8 of 128x64, 16 rows, lanes x2|1|qwen3_8b|16|int8|accelforge": {
+   "tokens_per_s": 609.4152738708772,
+   "mj": 179.6546893670272,
+   "watts": 109.48431172279423,
+   "bus_share": 0.4574344686124451
+  },
+  "8 of 128x64, 16 rows, lanes x2|1|qwen3_8b|16|int8|analytic": {
+   "tokens_per_s": 629.1923562742242,
+   "mj": 167.41773842138994,
+   "watts": 105.33796131945604,
+   "bus_share": 0.5189681799690363
+  },
+  "8 of 128x64, 16 rows, lanes x2|1|qwen4_35b_a3b|16|bf16|accelforge": {
+   "tokens_per_s": 336.2998259612915,
+   "mj": 303.26239288223803,
+   "watts": 101.98708994690146,
+   "bus_share": 0.5999614701728112
+  },
+  "8 of 128x64, 16 rows, lanes x2|1|qwen4_35b_a3b|16|bf16|analytic": {
+   "tokens_per_s": 341.64344363757016,
+   "mj": 300.5162594981568,
+   "watts": 102.66940976403194,
+   "bus_share": 0.6094945251125143
+  },
+  "8 of 128x64, 16 rows, lanes x2|1|qwen3_8b|16|bf16|accelforge": {
+   "tokens_per_s": 361.27152176707125,
+   "mj": 360.36856860635174,
+   "watts": 130.19090117743792,
+   "bus_share": 0.27117476976683796
+  },
+  "8 of 128x64, 16 rows, lanes x2|1|qwen3_8b|16|bf16|analytic": {
+   "tokens_per_s": 436.6346014174337,
+   "mj": 321.76725004448843,
+   "watts": 140.49471497235893,
+   "bus_share": 0.3595041224933852
+  },
+  "11 of 128x64, 8 rows, lanes x1.5|1|qwen4_35b_a3b|16|int8|accelforge": {
+   "tokens_per_s": 482.206969352909,
+   "mj": 179.0715303641265,
+   "watts": 86.34953995427286,
+   "bus_share": 0.39346393450073763
+  },
+  "11 of 128x64, 8 rows, lanes x1.5|1|qwen4_35b_a3b|16|int8|analytic": {
+   "tokens_per_s": 482.92723772756216,
+   "mj": 172.38988034812022,
+   "watts": 83.25176872870264,
+   "bus_share": 0.39405164817266525
+  },
+  "11 of 128x64, 8 rows, lanes x1.5|1|qwen4_35b_a3b|1|int8|accelforge": {
+   "tokens_per_s": 123.72159722967247,
+   "mj": 670.5278495976415,
+   "watts": 82.95877653919781,
+   "bus_share": 0.06994375321905011
+  },
+  "11 of 128x64, 8 rows, lanes x1.5|1|qwen4_35b_a3b|1|int8|analytic": {
+   "tokens_per_s": 129.4485682281116,
+   "mj": 642.1021696129511,
+   "watts": 83.1192065125606,
+   "bus_share": 0.07312485220603646
+  },
+  "11 of 128x64, 8 rows, lanes x1.5|1|qwen4_35b_a3b|64|int8|accelforge": {
+   "tokens_per_s": 555.3177149816922,
+   "mj": 142.08900741235155,
+   "watts": 78.90454292024378,
+   "bus_share": 0.2707878877265134
+  },
+  "11 of 128x64, 8 rows, lanes x1.5|1|qwen4_35b_a3b|64|int8|analytic": {
+   "tokens_per_s": 627.8230585563614,
+   "mj": 119.1005303002006,
+   "watts": 74.77405920875653,
+   "bus_share": 0.3082034590729611
+  },
+  "11 of 128x64, 8 rows, lanes x1.5|1|qwen3_8b|16|int8|accelforge": {
+   "tokens_per_s": 419.246426759703,
+   "mj": 236.5505591212711,
+   "watts": 99.17297665960278,
+   "bus_share": 0.0
+  },
+  "11 of 128x64, 8 rows, lanes x1.5|1|qwen3_8b|16|int8|analytic": {
+   "tokens_per_s": 458.2361527891561,
+   "mj": 197.5863382268179,
+   "watts": 90.541203472754,
+   "bus_share": 0.4014874332700944
+  },
+  "11 of 128x64, 8 rows, lanes x1.5|1|qwen4_35b_a3b|16|bf16|accelforge": {
+   "tokens_per_s": 294.19617146263505,
+   "mj": 368.0947771853748,
+   "watts": 108.29207418332898,
+   "bus_share": 0.48007950084706125
+  },
+  "11 of 128x64, 8 rows, lanes x1.5|1|qwen4_35b_a3b|16|bf16|analytic": {
+   "tokens_per_s": 304.74468515958625,
+   "mj": 350.1511561791742,
+   "watts": 106.70670384808754,
+   "bus_share": 0.4972929308014136
+  },
+  "11 of 128x64, 8 rows, lanes x1.5|1|qwen3_8b|16|bf16|accelforge": {
+   "tokens_per_s": 346.29754785445465,
+   "mj": 394.21571050778874,
+   "watts": 136.5159338745488,
+   "bus_share": 0.11905216984450637
+  },
+  "11 of 128x64, 8 rows, lanes x1.5|1|qwen3_8b|16|bf16|analytic": {
+   "tokens_per_s": 342.12987477577457,
+   "mj": 350.9508836665267,
+   "watts": 120.0707818812762,
+   "bus_share": 0.2991059944698238
+  },
+  "20 of 64x64, old ports and lanes|1|qwen4_35b_a3b|16|int8|accelforge": {
+   "tokens_per_s": 359.21326942936923,
+   "mj": 175.47064768537547,
+   "watts": 63.0313850439527,
+   "bus_share": 0.3232762809665385
+  },
+  "20 of 64x64, old ports and lanes|1|qwen4_35b_a3b|16|int8|analytic": {
+   "tokens_per_s": 358.6317024709489,
+   "mj": 171.72232571257172,
+   "watts": 61.585070022570385,
+   "bus_share": 0.3222620672028985
+  },
+  "20 of 64x64, old ports and lanes|1|qwen4_35b_a3b|1|int8|accelforge": {
+   "tokens_per_s": 108.6545656735109,
+   "mj": 626.2684363656022,
+   "watts": 68.0469249483333,
+   "bus_share": 0.49544405571391076
+  },
+  "20 of 64x64, old ports and lanes|1|qwen4_35b_a3b|1|int8|analytic": {
+   "tokens_per_s": 118.72575987021108,
+   "mj": 560.3972284211183,
+   "watts": 66.53358677345751,
+   "bus_share": 0.39265923542182346
+  },
+  "20 of 64x64, old ports and lanes|1|qwen4_35b_a3b|64|int8|accelforge": {
+   "tokens_per_s": 436.96617054076177,
+   "mj": 130.1628790671567,
+   "watts": 56.87677481253575,
+   "bus_share": 0.21653224086568665
+  },
+  "20 of 64x64, old ports and lanes|1|qwen4_35b_a3b|64|int8|analytic": {
+   "tokens_per_s": 436.1641158059135,
+   "mj": 128.9053483637172,
+   "watts": 56.22388729171397,
+   "bus_share": 0.21553785337903947
+  },
+  "20 of 64x64, old ports and lanes|1|qwen3_8b|16|int8|accelforge": {
+   "tokens_per_s": 292.1517167545297,
+   "mj": 231.76623804299803,
+   "watts": 67.71090433000086,
+   "bus_share": 0.0
+  },
+  "20 of 64x64, old ports and lanes|1|qwen3_8b|16|int8|analytic": {
+   "tokens_per_s": 281.41299448664313,
+   "mj": 219.41185720692346,
+   "watts": 61.74534776247608,
+   "bus_share": 0.2755064953418583
+  },
+  "20 of 64x64, old ports and lanes|1|qwen4_35b_a3b|16|bf16|accelforge": {
+   "tokens_per_s": 271.82919852403205,
+   "mj": 313.40909721938255,
+   "watts": 85.1937437072852,
+   "bus_share": 0.48605442355378975
+  },
+  "20 of 64x64, old ports and lanes|1|qwen4_35b_a3b|16|bf16|analytic": {
+   "tokens_per_s": 253.85472654990014,
+   "mj": 315.3061594873575,
+   "watts": 80.04195889616233,
+   "bus_share": 0.4537184330237268
+  },
+  "20 of 64x64, old ports and lanes|1|qwen3_8b|16|bf16|accelforge": {
+   "tokens_per_s": 270.8168912387322,
+   "mj": 368.56522565139386,
+   "watts": 99.81368862961233,
+   "bus_share": 0.0
+  },
+  "20 of 64x64, old ports and lanes|1|qwen3_8b|16|bf16|analytic": {
+   "tokens_per_s": 229.2898767709109,
+   "mj": 364.5001518700826,
+   "watts": 83.57619490526955,
+   "bus_share": 0.2238432840481603
+  }
+ },
+ "over_D": {
+  "A|0|qwen4_35b_a3b|16|int8|accelforge": {
+   "speed": [
+    0.6121798284848691,
+    [
+     1.0,
+     0.9945,
+     0.94
+    ]
+   ],
+   "energy": [
+    1.3284280229749048,
+    [
+     0.98725,
+     0.922,
+     0.78025
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0349244704327247,
+    [
+     0.66675,
+     0.596,
+     0.5505
+    ]
+   ]
+  },
+  "A|0|qwen4_35b_a3b|16|int8|analytic": {
+   "speed": [
+    0.6088247874807982,
+    [
+     1.0,
+     0.9955,
+     0.943
+    ]
+   ],
+   "energy": [
+    1.3244471823862078,
+    [
+     0.98725,
+     0.921,
+     0.7795
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0267542827329446,
+    [
+     0.637,
+     0.57625,
+     0.54175
+    ]
+   ]
+  },
+  "A|0|qwen4_35b_a3b|1|int8|accelforge": {
+   "speed": [
+    0.7619847974213014,
+    [
+     0.97775,
+     0.91625,
+     0.79825
+    ]
+   ],
+   "energy": [
+    1.1985334237564313,
+    [
+     0.91225,
+     0.8045,
+     0.6815
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0416020363699448,
+    [
+     0.683,
+     0.6105,
+     0.554
+    ]
+   ]
+  },
+  "A|0|qwen4_35b_a3b|1|int8|analytic": {
+   "speed": [
+    0.7612055001807437,
+    [
+     0.98025,
+     0.91925,
+     0.81
+    ]
+   ],
+   "energy": [
+    1.2144423485040692,
+    [
+     0.93425,
+     0.83325,
+     0.70875
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0539589528767581,
+    [
+     0.74075,
+     0.64675,
+     0.574
+    ]
+   ]
+  },
+  "A|0|qwen4_35b_a3b|64|int8|accelforge": {
+   "speed": [
+    0.5683546669027663,
+    [
+     1.0,
+     0.99825,
+     0.96475
+    ]
+   ],
+   "energy": [
+    1.3607782706768783,
+    [
+     0.99125,
+     0.93275,
+     0.793
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0054535349249898,
+    [
+     0.5215,
+     0.51325,
+     0.50775
+    ]
+   ]
+  },
+  "A|0|qwen4_35b_a3b|64|int8|analytic": {
+   "speed": [
+    0.5667371995478082,
+    [
+     1.0,
+     0.999,
+     0.96775
+    ]
+   ],
+   "energy": [
+    1.3704536685156892,
+    [
+     0.99325,
+     0.93975,
+     0.8005
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0057751199767166,
+    [
+     0.5285,
+     0.51625,
+     0.5075
+    ]
+   ]
+  },
+  "A|0|qwen3_8b|16|int8|accelforge": {
+   "speed": [
+    0.645763796883693,
+    [
+     1.0,
+     0.99325,
+     0.92
+    ]
+   ],
+   "energy": [
+    1.2284832282180191,
+    [
+     0.965,
+     0.85575,
+     0.71175
+    ]
+   ],
+   "energy_same_traffic": [
+    0.999087724915379,
+    [
+     0.52,
+     0.5075,
+     0.503
+    ]
+   ]
+  },
+  "A|0|qwen3_8b|16|int8|analytic": {
+   "speed": [
+    0.542234422325363,
+    [
+     1.0,
+     1.0,
+     0.98225
+    ]
+   ],
+   "energy": [
+    1.3372943341387502,
+    [
+     0.995,
+     0.939,
+     0.79175
+    ]
+   ],
+   "energy_same_traffic": [
+    0.9873188692326638,
+    [
+     0.56325,
+     0.53625,
+     0.51225
+    ]
+   ]
+  },
+  "A|0|qwen4_35b_a3b|16|bf16|accelforge": {
+   "speed": [
+    0.7449875561185468,
+    [
+     0.991,
+     0.94525,
+     0.84225
+    ]
+   ],
+   "energy": [
+    1.1742359970820824,
+    [
+     0.91725,
+     0.8165,
+     0.69175
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0373933516643155,
+    [
+     0.69775,
+     0.61025,
+     0.5555
+    ]
+   ]
+  },
+  "A|0|qwen4_35b_a3b|16|bf16|analytic": {
+   "speed": [
+    0.6947518485543506,
+    [
+     0.99825,
+     0.9725,
+     0.8865
+    ]
+   ],
+   "energy": [
+    1.2040620526177817,
+    [
+     0.93725,
+     0.841,
+     0.71225
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0302657674064994,
+    [
+     0.65725,
+     0.59025,
+     0.5465
+    ]
+   ]
+  },
+  "A|0|qwen3_8b|16|bf16|accelforge": {
+   "speed": [
+    0.857752894489755,
+    [
+     0.95975,
+     0.86025,
+     0.72425
+    ]
+   ],
+   "energy": [
+    1.055500886384272,
+    [
+     0.74,
+     0.648,
+     0.5795
+    ]
+   ],
+   "energy_same_traffic": [
+    0.9955249166497672,
+    [
+     0.50375,
+     0.50125,
+     0.49725
+    ]
+   ]
+  },
+  "A|0|qwen3_8b|16|bf16|analytic": {
+   "speed": [
+    0.670414107398944,
+    [
+     0.99975,
+     0.99275,
+     0.913
+    ]
+   ],
+   "energy": [
+    1.1506949165400528,
+    [
+     0.9075,
+     0.792,
+     0.6685
+    ]
+   ],
+   "energy_same_traffic": [
+    0.9839341194133754,
+    [
+     0.5675,
+     0.535,
+     0.5135
+    ]
+   ]
+  },
+  "A|1|qwen4_35b_a3b|16|int8|accelforge": {
+   "speed": [
+    0.6121798284848691,
+    [
+     1.0,
+     0.9945,
+     0.94
+    ]
+   ],
+   "energy": [
+    1.3244824597372862,
+    [
+     0.98725,
+     0.921,
+     0.779
+    ]
+   ],
+   "energy_same_traffic": [
+    1.036969733033175,
+    [
+     0.677,
+     0.60275,
+     0.55275
+    ]
+   ]
+  },
+  "A|1|qwen4_35b_a3b|16|int8|analytic": {
+   "speed": [
+    0.6088247874807982,
+    [
+     1.0,
+     0.9955,
+     0.943
+    ]
+   ],
+   "energy": [
+    1.3214502162982207,
+    [
+     0.98725,
+     0.92075,
+     0.7785
+    ]
+   ],
+   "energy_same_traffic": [
+    1.029507645589933,
+    [
+     0.64725,
+     0.583,
+     0.545
+    ]
+   ]
+  },
+  "A|1|qwen4_35b_a3b|1|int8|accelforge": {
+   "speed": [
+    0.7619847974213014,
+    [
+     0.97775,
+     0.91625,
+     0.79825
+    ]
+   ],
+   "energy": [
+    1.1927187747967096,
+    [
+     0.90725,
+     0.802,
+     0.677
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0397233920435733,
+    [
+     0.6755,
+     0.60325,
+     0.552
+    ]
+   ]
+  },
+  "A|1|qwen4_35b_a3b|1|int8|analytic": {
+   "speed": [
+    0.7612055001807437,
+    [
+     0.98025,
+     0.91925,
+     0.81
+    ]
+   ],
+   "energy": [
+    1.207293693039851,
+    [
+     0.92925,
+     0.82725,
+     0.701
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0507915119540432,
+    [
+     0.72925,
+     0.63825,
+     0.56925
+    ]
+   ]
+  },
+  "A|1|qwen4_35b_a3b|64|int8|accelforge": {
+   "speed": [
+    0.5683546669027663,
+    [
+     1.0,
+     0.99825,
+     0.96475
+    ]
+   ],
+   "energy": [
+    1.3601263081015404,
+    [
+     0.9915,
+     0.93325,
+     0.7935
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0106144444059884,
+    [
+     0.55075,
+     0.52525,
+     0.51425
+    ]
+   ]
+  },
+  "A|1|qwen4_35b_a3b|64|int8|analytic": {
+   "speed": [
+    0.5667371995478082,
+    [
+     1.0,
+     0.999,
+     0.96775
+    ]
+   ],
+   "energy": [
+    1.3706155544133694,
+    [
+     0.99325,
+     0.94,
+     0.8005
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0114423043584724,
+    [
+     0.56025,
+     0.52875,
+     0.51625
+    ]
+   ]
+  },
+  "A|1|qwen3_8b|16|int8|accelforge": {
+   "speed": [
+    0.645763796883693,
+    [
+     1.0,
+     0.99325,
+     0.92
+    ]
+   ],
+   "energy": [
+    1.2284946967531178,
+    [
+     0.96575,
+     0.857,
+     0.71225
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0053062434038371,
+    [
+     0.51625,
+     0.5085,
+     0.505
+    ]
+   ]
+  },
+  "A|1|qwen3_8b|16|int8|analytic": {
+   "speed": [
+    0.542234422325363,
+    [
+     1.0,
+     1.0,
+     0.98225
+    ]
+   ],
+   "energy": [
+    1.3389964645786852,
+    [
+     0.995,
+     0.94,
+     0.79275
+    ]
+   ],
+   "energy_same_traffic": [
+    0.9958881698185307,
+    [
+     0.517,
+     0.512,
+     0.501
+    ]
+   ]
+  },
+  "A|1|qwen4_35b_a3b|16|bf16|accelforge": {
+   "speed": [
+    0.7449875561185468,
+    [
+     0.991,
+     0.94525,
+     0.84225
+    ]
+   ],
+   "energy": [
+    1.168553647110414,
+    [
+     0.91225,
+     0.8105,
+     0.686
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0355593337082327,
+    [
+     0.687,
+     0.60525,
+     0.55375
+    ]
+   ]
+  },
+  "A|1|qwen4_35b_a3b|16|bf16|analytic": {
+   "speed": [
+    0.6947518485543506,
+    [
+     0.99825,
+     0.9725,
+     0.8865
+    ]
+   ],
+   "energy": [
+    1.1987935098908995,
+    [
+     0.9345,
+     0.83725,
+     0.709
+    ]
+   ],
+   "energy_same_traffic": [
+    1.029715720615301,
+    [
+     0.65575,
+     0.58875,
+     0.546
+    ]
+   ]
+  },
+  "A|1|qwen3_8b|16|bf16|accelforge": {
+   "speed": [
+    0.857752894489755,
+    [
+     0.95975,
+     0.86025,
+     0.72425
+    ]
+   ],
+   "energy": [
+    1.05404414868411,
+    [
+     0.73575,
+     0.64575,
+     0.57675
+    ]
+   ],
+   "energy_same_traffic": [
+    0.9962417770607921,
+    [
+     0.49875,
+     0.49925,
+     0.49525
+    ]
+   ]
+  },
+  "A|1|qwen3_8b|16|bf16|analytic": {
+   "speed": [
+    0.670414107398944,
+    [
+     0.99975,
+     0.99275,
+     0.913
+    ]
+   ],
+   "energy": [
+    1.1507225391646458,
+    [
+     0.90825,
+     0.793,
+     0.6705
+    ]
+   ],
+   "energy_same_traffic": [
+    0.9890765418953028,
+    [
+     0.542,
+     0.52375,
+     0.50725
+    ]
+   ]
+  },
+  "8 of 64x64, twice D's ports, lanes x2|0|qwen4_35b_a3b|16|int8|accelforge": {
+   "speed": [
+    0.9939793344747836,
+    [
+     0.4765,
+     0.48675,
+     0.49775
+    ]
+   ],
+   "energy": [
+    0.9962114585983469,
+    [
+     0.5445,
+     0.5125,
+     0.50275
+    ]
+   ],
+   "energy_same_traffic": [
+    0.9935174685882004,
+    [
+     0.545,
+     0.516,
+     0.50075
+    ]
+   ]
+  },
+  "8 of 64x64, twice D's ports, lanes x2|0|qwen4_35b_a3b|16|int8|analytic": {
+   "speed": [
+    1.0062758828145077,
+    [
+     0.5705,
+     0.5385,
+     0.51675
+    ]
+   ],
+   "energy": [
+    0.9928727713754103,
+    [
+     0.55075,
+     0.51775,
+     0.504
+    ]
+   ],
+   "energy_same_traffic": [
+    0.9956696157933126,
+    [
+     0.531,
+     0.5085,
+     0.49725
+    ]
+   ]
+  },
+  "8 of 64x64, twice D's ports, lanes x2|0|qwen4_35b_a3b|1|int8|accelforge": {
+   "speed": [
+    0.9948332390652774,
+    [
+     0.542,
+     0.524,
+     0.51325
+    ]
+   ],
+   "energy": [
+    0.99366983489506,
+    [
+     0.525,
+     0.51025,
+     0.50075
+    ]
+   ],
+   "energy_same_traffic": [
+    0.991186854919985,
+    [
+     0.55075,
+     0.51775,
+     0.5055
+    ]
+   ]
+  },
+  "8 of 64x64, twice D's ports, lanes x2|0|qwen4_35b_a3b|1|int8|analytic": {
+   "speed": [
+    0.9948352641064301,
+    [
+     0.5435,
+     0.52475,
+     0.51375
+    ]
+   ],
+   "energy": [
+    0.9939031735233381,
+    [
+     0.524,
+     0.50975,
+     0.5005
+    ]
+   ],
+   "energy_same_traffic": [
+    0.9914049457414491,
+    [
+     0.54925,
+     0.51625,
+     0.50375
+    ]
+   ]
+  },
+  "8 of 64x64, twice D's ports, lanes x2|0|qwen4_35b_a3b|64|int8|accelforge": {
+   "speed": [
+    0.990417343092908,
+    [
+     0.46775,
+     0.486,
+     0.49375
+    ]
+   ],
+   "energy": [
+    0.9924795452972788,
+    [
+     0.57475,
+     0.53075,
+     0.5115
+    ]
+   ],
+   "energy_same_traffic": [
+    0.9880312439771454,
+    [
+     0.57825,
+     0.5325,
+     0.509
+    ]
+   ]
+  },
+  "8 of 64x64, twice D's ports, lanes x2|0|qwen4_35b_a3b|64|int8|analytic": {
+   "speed": [
+    1.009795491277584,
+    [
+     0.59175,
+     0.551,
+     0.52475
+    ]
+   ],
+   "energy": [
+    0.9919190147989003,
+    [
+     0.556,
+     0.5205,
+     0.50775
+    ]
+   ],
+   "energy_same_traffic": [
+    0.9964930063265292,
+    [
+     0.52025,
+     0.5045,
+     0.49725
+    ]
+   ]
+  },
+  "8 of 64x64, twice D's ports, lanes x2|0|qwen3_8b|16|int8|accelforge": {
+   "speed": [
+    1.0769912246336661,
+    [
+     0.86075,
+     0.723,
+     0.617
+    ]
+   ],
+   "energy": [
+    0.9431188593072115,
+    [
+     0.7875,
+     0.6475,
+     0.57125
+    ]
+   ],
+   "energy_same_traffic": [
+    0.9725931653984575,
+    [
+     0.67,
+     0.57675,
+     0.53075
+    ]
+   ]
+  },
+  "8 of 64x64, twice D's ports, lanes x2|0|qwen3_8b|16|int8|analytic": {
+   "speed": [
+    1.0456339521841354,
+    [
+     0.721,
+     0.639,
+     0.5775
+    ]
+   ],
+   "energy": [
+    0.9810554127286176,
+    [
+     0.61225,
+     0.5535,
+     0.5215
+    ]
+   ],
+   "energy_same_traffic": [
+    0.9993614570373746,
+    [
+     0.507,
+     0.49775,
+     0.495
+    ]
+   ]
+  },
+  "8 of 64x64, twice D's ports, lanes x2|0|qwen4_35b_a3b|16|bf16|accelforge": {
+   "speed": [
+    0.9986591324970507,
+    [
+     0.50175,
+     0.50275,
+     0.50275
+    ]
+   ],
+   "energy": [
+    0.9966493806235615,
+    [
+     0.51775,
+     0.50375,
+     0.499
+    ]
+   ],
+   "energy_same_traffic": [
+    0.9961339716388035,
+    [
+     0.52175,
+     0.50225,
+     0.4955
+    ]
+   ]
+  },
+  "8 of 64x64, twice D's ports, lanes x2|0|qwen4_35b_a3b|16|bf16|analytic": {
+   "speed": [
+    0.9986008787314896,
+    [
+     0.50175,
+     0.5025,
+     0.50275
+    ]
+   ],
+   "energy": [
+    0.9966841756594054,
+    [
+     0.5175,
+     0.504,
+     0.4985
+    ]
+   ],
+   "energy_same_traffic": [
+    0.9961483107661684,
+    [
+     0.52175,
+     0.50225,
+     0.4955
+    ]
+   ]
+  },
+  "8 of 64x64, twice D's ports, lanes x2|0|qwen3_8b|16|bf16|accelforge": {
+   "speed": [
+    1.0457553810229718,
+    [
+     0.75025,
+     0.62075,
+     0.55275
+    ]
+   ],
+   "energy": [
+    0.9680006167331944,
+    [
+     0.66625,
+     0.57175,
+     0.53525
+    ]
+   ],
+   "energy_same_traffic": [
+    0.9837178357883396,
+    [
+     0.59725,
+     0.5395,
+     0.514
+    ]
+   ]
+  },
+  "8 of 64x64, twice D's ports, lanes x2|0|qwen3_8b|16|bf16|analytic": {
+   "speed": [
+    0.9898271013472817,
+    [
+     0.581,
+     0.5315,
+     0.51625
+    ]
+   ],
+   "energy": [
+    1.0006858230752218,
+    [
+     0.509,
+     0.5095,
+     0.50875
+    ]
+   ],
+   "energy_same_traffic": [
+    0.99715277496296,
+    [
+     0.51425,
+     0.49925,
+     0.49475
+    ]
+   ]
+  },
+  "16 of 64x32, 16 rows, lanes x2|0|qwen4_35b_a3b|16|int8|accelforge": {
+   "speed": [
+    0.9767149218267089,
+    [
+     0.5725,
+     0.542,
+     0.52025
+    ]
+   ],
+   "energy": [
+    0.9924423474675911,
+    [
+     0.54475,
+     0.523,
+     0.504
+    ]
+   ],
+   "energy_same_traffic": [
+    0.9819624248719027,
+    [
+     0.5945,
+     0.54425,
+     0.52025
+    ]
+   ]
+  },
+  "16 of 64x32, 16 rows, lanes x2|0|qwen4_35b_a3b|16|int8|analytic": {
+   "speed": [
+    0.9879893791543626,
+    [
+     0.5335,
+     0.523,
+     0.50975
+    ]
+   ],
+   "energy": [
+    0.9896908346465526,
+    [
+     0.547,
+     0.52575,
+     0.50475
+    ]
+   ],
+   "energy_same_traffic": [
+    0.9842912573714382,
+    [
+     0.5785,
+     0.53725,
+     0.5165
+    ]
+   ]
+  },
+  "16 of 64x32, 16 rows, lanes x2|0|qwen4_35b_a3b|1|int8|accelforge": {
+   "speed": [
+    0.8800265286587072,
+    [
+     0.88375,
+     0.786,
+     0.66725
+    ]
+   ],
+   "energy": [
+    1.0444440829960833,
+    [
+     0.65725,
+     0.599,
+     0.552
+    ]
+   ],
+   "energy_same_traffic": [
+    0.9800024934022967,
+    [
+     0.5995,
+     0.54975,
+     0.525
+    ]
+   ]
+  },
+  "16 of 64x32, 16 rows, lanes x2|0|qwen4_35b_a3b|1|int8|analytic": {
+   "speed": [
+    0.8858760539453905,
+    [
+     0.87375,
+     0.77975,
+     0.665
+    ]
+   ],
+   "energy": [
+    1.038171104998569,
+    [
+     0.648,
+     0.591,
+     0.54875
+    ]
+   ],
+   "energy_same_traffic": [
+    0.9770747086480533,
+    [
+     0.60925,
+     0.557,
+     0.528
+    ]
+   ]
+  },
+  "16 of 64x32, 16 rows, lanes x2|0|qwen4_35b_a3b|64|int8|accelforge": {
+   "speed": [
+    0.9910141078863933,
+    [
+     0.47425,
+     0.48825,
+     0.4955
+    ]
+   ],
+   "energy": [
+    0.9887735507834315,
+    [
+     0.57675,
+     0.536,
+     0.512
+    ]
+   ],
+   "energy_same_traffic": [
+    0.9846191779404296,
+    [
+     0.5765,
+     0.538,
+     0.51475
+    ]
+   ]
+  },
+  "16 of 64x32, 16 rows, lanes x2|0|qwen4_35b_a3b|64|int8|analytic": {
+   "speed": [
+    1.0096150455292672,
+    [
+     0.57875,
+     0.54,
+     0.5235
+    ]
+   ],
+   "energy": [
+    0.9850901753389162,
+    [
+     0.57075,
+     0.5335,
+     0.51075
+    ]
+   ],
+   "energy_same_traffic": [
+    0.9895743121229836,
+    [
+     0.548,
+     0.52225,
+     0.50675
+    ]
+   ]
+  },
+  "16 of 64x32, 16 rows, lanes x2|0|qwen3_8b|16|int8|accelforge": {
+   "speed": [
+    1.0485335350125893,
+    [
+     0.7015,
+     0.6275,
+     0.56825
+    ]
+   ],
+   "energy": [
+    0.9555469815888363,
+    [
+     0.68475,
+     0.5975,
+     0.55075
+    ]
+   ],
+   "energy_same_traffic": [
+    0.9746077213031356,
+    [
+     0.6275,
+     0.56525,
+     0.5295
+    ]
+   ]
+  },
+  "16 of 64x32, 16 rows, lanes x2|0|qwen3_8b|16|int8|analytic": {
+   "speed": [
+    1.0467755287285139,
+    [
+     0.7105,
+     0.64625,
+     0.57825
+    ]
+   ],
+   "energy": [
+    0.9784446161137816,
+    [
+     0.607,
+     0.55575,
+     0.52675
+    ]
+   ],
+   "energy_same_traffic": [
+    0.9971592210084834,
+    [
+     0.5165,
+     0.50475,
+     0.498
+    ]
+   ]
+  },
+  "16 of 64x32, 16 rows, lanes x2|0|qwen4_35b_a3b|16|bf16|accelforge": {
+   "speed": [
+    0.9891746427204281,
+    [
+     0.5575,
+     0.54,
+     0.51875
+    ]
+   ],
+   "energy": [
+    1.0042797730585662,
+    [
+     0.53275,
+     0.5225,
+     0.51625
+    ]
+   ],
+   "energy_same_traffic": [
+    1.00006220669184,
+    [
+     0.51175,
+     0.5045,
+     0.5085
+    ]
+   ]
+  },
+  "16 of 64x32, 16 rows, lanes x2|0|qwen4_35b_a3b|16|bf16|analytic": {
+   "speed": [
+    0.9893419703088224,
+    [
+     0.5565,
+     0.54025,
+     0.519
+    ]
+   ],
+   "energy": [
+    1.0017348295165243,
+    [
+     0.52325,
+     0.517,
+     0.51275
+    ]
+   ],
+   "energy_same_traffic": [
+    0.9976085509542573,
+    [
+     0.50225,
+     0.502,
+     0.4945
+    ]
+   ]
+  },
+  "16 of 64x32, 16 rows, lanes x2|0|qwen3_8b|16|bf16|accelforge": {
+   "speed": [
+    1.0280088181874505,
+    [
+     0.49175,
+     0.48125,
+     0.491
+    ]
+   ],
+   "energy": [
+    0.9903932564366797,
+    [
+     0.4835,
+     0.4845,
+     0.48725
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0001638227635168,
+    [
+     0.53025,
+     0.52025,
+     0.51125
+    ]
+   ]
+  },
+  "16 of 64x32, 16 rows, lanes x2|0|qwen3_8b|16|bf16|analytic": {
+   "speed": [
+    0.9901455164137574,
+    [
+     0.5505,
+     0.53875,
+     0.52
+    ]
+   ],
+   "energy": [
+    1.0163031551573283,
+    [
+     0.57825,
+     0.547,
+     0.5275
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0128280094349507,
+    [
+     0.56975,
+     0.53875,
+     0.5235
+    ]
+   ]
+  },
+  "8 of 128x32, 32 rows, lanes x2|0|qwen4_35b_a3b|16|int8|accelforge": {
+   "speed": [
+    0.9879096036686159,
+    [
+     0.51825,
+     0.51325,
+     0.50875
+    ]
+   ],
+   "energy": [
+    0.9940741618466852,
+    [
+     0.5535,
+     0.523,
+     0.50775
+    ]
+   ],
+   "energy_same_traffic": [
+    0.988657614129813,
+    [
+     0.56825,
+     0.52725,
+     0.511
+    ]
+   ]
+  },
+  "8 of 128x32, 32 rows, lanes x2|0|qwen4_35b_a3b|16|int8|analytic": {
+   "speed": [
+    1.0109344729079934,
+    [
+     0.59275,
+     0.54225,
+     0.52125
+    ]
+   ],
+   "energy": [
+    0.9853621057468578,
+    [
+     0.58275,
+     0.53825,
+     0.5155
+    ]
+   ],
+   "energy_same_traffic": [
+    0.9901967513577534,
+    [
+     0.558,
+     0.521,
+     0.507
+    ]
+   ]
+  },
+  "8 of 128x32, 32 rows, lanes x2|0|qwen4_35b_a3b|1|int8|accelforge": {
+   "speed": [
+    0.9625438122537217,
+    [
+     0.62675,
+     0.56725,
+     0.52975
+    ]
+   ],
+   "energy": [
+    1.0002854823494647,
+    [
+     0.45,
+     0.477,
+     0.49225
+    ]
+   ],
+   "energy_same_traffic": [
+    0.9818565276772907,
+    [
+     0.61425,
+     0.55375,
+     0.5215
+    ]
+   ]
+  },
+  "8 of 128x32, 32 rows, lanes x2|0|qwen4_35b_a3b|1|int8|analytic": {
+   "speed": [
+    0.9960377250075828,
+    [
+     0.5285,
+     0.51525,
+     0.51125
+    ]
+   ],
+   "energy": [
+    0.9935080771132844,
+    [
+     0.52775,
+     0.51175,
+     0.499
+    ]
+   ],
+   "energy_same_traffic": [
+    0.9915934399843109,
+    [
+     0.54575,
+     0.51825,
+     0.5035
+    ]
+   ]
+  },
+  "8 of 128x32, 32 rows, lanes x2|0|qwen4_35b_a3b|64|int8|accelforge": {
+   "speed": [
+    0.9949262638462218,
+    [
+     0.448,
+     0.47875,
+     0.491
+    ]
+   ],
+   "energy": [
+    0.9977260561447128,
+    [
+     0.54625,
+     0.51825,
+     0.50575
+    ]
+   ],
+   "energy_same_traffic": [
+    0.9953640840261115,
+    [
+     0.537,
+     0.51275,
+     0.50275
+    ]
+   ]
+  },
+  "8 of 128x32, 32 rows, lanes x2|0|qwen4_35b_a3b|64|int8|analytic": {
+   "speed": [
+    1.0241057372448434,
+    [
+     0.662,
+     0.57725,
+     0.541
+    ]
+   ],
+   "energy": [
+    0.9761660658534544,
+    [
+     0.62375,
+     0.5615,
+     0.52775
+    ]
+   ],
+   "energy_same_traffic": [
+    0.9872008271161161,
+    [
+     0.57225,
+     0.52925,
+     0.51125
+    ]
+   ]
+  },
+  "8 of 128x32, 32 rows, lanes x2|0|qwen3_8b|16|int8|accelforge": {
+   "speed": [
+    0.9148925112607187,
+    [
+     0.86125,
+     0.7385,
+     0.6355
+    ]
+   ],
+   "energy": [
+    1.0528852191533862,
+    [
+     0.72,
+     0.63075,
+     0.57125
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0134257126841468,
+    [
+     0.5755,
+     0.53575,
+     0.52375
+    ]
+   ]
+  },
+  "8 of 128x32, 32 rows, lanes x2|0|qwen3_8b|16|int8|analytic": {
+   "speed": [
+    1.044436097269597,
+    [
+     0.7075,
+     0.63,
+     0.572
+    ]
+   ],
+   "energy": [
+    1.0145402776867747,
+    [
+     0.553,
+     0.53,
+     0.518
+    ]
+   ],
+   "energy_same_traffic": [
+    1.03244117200883,
+    [
+     0.65475,
+     0.586,
+     0.54425
+    ]
+   ]
+  },
+  "8 of 128x32, 32 rows, lanes x2|0|qwen4_35b_a3b|16|bf16|accelforge": {
+   "speed": [
+    0.9699090038425442,
+    [
+     0.70925,
+     0.608,
+     0.5525
+    ]
+   ],
+   "energy": [
+    1.1048930662087524,
+    [
+     0.8935,
+     0.73875,
+     0.6305
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0918394748700226,
+    [
+     0.8795,
+     0.72625,
+     0.615
+    ]
+   ]
+  },
+  "8 of 128x32, 32 rows, lanes x2|0|qwen4_35b_a3b|16|bf16|analytic": {
+   "speed": [
+    0.9774310192082575,
+    [
+     0.639,
+     0.56675,
+     0.53425
+    ]
+   ],
+   "energy": [
+    1.0752448672232515,
+    [
+     0.8185,
+     0.67875,
+     0.597
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0657962575494415,
+    [
+     0.802,
+     0.66325,
+     0.58875
+    ]
+   ]
+  },
+  "8 of 128x32, 32 rows, lanes x2|0|qwen3_8b|16|bf16|accelforge": {
+   "speed": [
+    0.824287991970189,
+    [
+     0.9925,
+     0.91725,
+     0.77
+    ]
+   ],
+   "energy": [
+    1.1705885992330325,
+    [
+     0.96075,
+     0.84,
+     0.69525
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0864534461728739,
+    [
+     0.848,
+     0.719,
+     0.61575
+    ]
+   ]
+  },
+  "8 of 128x32, 32 rows, lanes x2|0|qwen3_8b|16|bf16|analytic": {
+   "speed": [
+    0.9860110596023496,
+    [
+     0.57775,
+     0.54875,
+     0.5265
+    ]
+   ],
+   "energy": [
+    1.0866671412105644,
+    [
+     0.82225,
+     0.70225,
+     0.60925
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0813780257721715,
+    [
+     0.82225,
+     0.70375,
+     0.607
+    ]
+   ]
+  },
+  "10 of 64x64, 16 rows, lanes x2.5|0.5|qwen4_35b_a3b|16|int8|accelforge": {
+   "speed": [
+    1.041598420779069,
+    [
+     0.693,
+     0.6135,
+     0.5585
+    ]
+   ],
+   "energy": [
+    0.9948654314504038,
+    [
+     0.5315,
+     0.51225,
+     0.50125
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0127030355282602,
+    [
+     0.567,
+     0.536,
+     0.522
+    ]
+   ]
+  },
+  "10 of 64x64, 16 rows, lanes x2.5|0.5|qwen4_35b_a3b|16|int8|analytic": {
+   "speed": [
+    1.047844687360763,
+    [
+     0.70875,
+     0.626,
+     0.5665
+    ]
+   ],
+   "energy": [
+    0.9918623836642744,
+    [
+     0.542,
+     0.5175,
+     0.50375
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0124307153265775,
+    [
+     0.5675,
+     0.5355,
+     0.5215
+    ]
+   ]
+  },
+  "10 of 64x64, 16 rows, lanes x2.5|0.5|qwen4_35b_a3b|1|int8|accelforge": {
+   "speed": [
+    0.9407936256489864,
+    [
+     0.75925,
+     0.66475,
+     0.5925
+    ]
+   ],
+   "energy": [
+    1.0785900715621985,
+    [
+     0.791,
+     0.68075,
+     0.59675
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0471703553223204,
+    [
+     0.73275,
+     0.624,
+     0.56725
+    ]
+   ]
+  },
+  "10 of 64x64, 16 rows, lanes x2.5|0.5|qwen4_35b_a3b|1|int8|analytic": {
+   "speed": [
+    0.9707973330517276,
+    [
+     0.6135,
+     0.571,
+     0.53975
+    ]
+   ],
+   "energy": [
+    1.0426206633734196,
+    [
+     0.66025,
+     0.59775,
+     0.5495
+    ]
+   ],
+   "energy_same_traffic": [
+    1.027776674134177,
+    [
+     0.64175,
+     0.5735,
+     0.54225
+    ]
+   ]
+  },
+  "10 of 64x64, 16 rows, lanes x2.5|0.5|qwen4_35b_a3b|64|int8|accelforge": {
+   "speed": [
+    1.0646350087059593,
+    [
+     0.785,
+     0.6755,
+     0.589
+    ]
+   ],
+   "energy": [
+    0.9771411158113654,
+    [
+     0.59975,
+     0.54575,
+     0.51925
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0054121358082098,
+    [
+     0.53275,
+     0.51975,
+     0.5155
+    ]
+   ]
+  },
+  "10 of 64x64, 16 rows, lanes x2.5|0.5|qwen4_35b_a3b|64|int8|analytic": {
+   "speed": [
+    1.0741025724820867,
+    [
+     0.799,
+     0.6895,
+     0.59725
+    ]
+   ],
+   "energy": [
+    0.9802089285740835,
+    [
+     0.5785,
+     0.5325,
+     0.51225
+    ]
+   ],
+   "energy_same_traffic": [
+    1.01298591565035,
+    [
+     0.5755,
+     0.54125,
+     0.5265
+    ]
+   ]
+  },
+  "10 of 64x64, 16 rows, lanes x2.5|0.5|qwen3_8b|16|int8|accelforge": {
+   "speed": [
+    1.1682902391869723,
+    [
+     0.927,
+     0.81025,
+     0.68
+    ]
+   ],
+   "energy": [
+    0.9567583411866594,
+    [
+     0.63075,
+     0.5665,
+     0.53025
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0175683273094738,
+    [
+     0.6145,
+     0.5625,
+     0.538
+    ]
+   ]
+  },
+  "10 of 64x64, 16 rows, lanes x2.5|0.5|qwen3_8b|16|int8|analytic": {
+   "speed": [
+    1.142623067907138,
+    [
+     0.935,
+     0.80375,
+     0.67225
+    ]
+   ],
+   "energy": [
+    0.9607131813573334,
+    [
+     0.66075,
+     0.578,
+     0.533
+    ]
+   ],
+   "energy_same_traffic": [
+    1.013359734684427,
+    [
+     0.57725,
+     0.54425,
+     0.52575
+    ]
+   ]
+  },
+  "10 of 64x64, 16 rows, lanes x2.5|0.5|qwen4_35b_a3b|16|bf16|accelforge": {
+   "speed": [
+    1.0505994108569354,
+    [
+     0.70425,
+     0.63375,
+     0.5675
+    ]
+   ],
+   "energy": [
+    0.9866617047359945,
+    [
+     0.5655,
+     0.52275,
+     0.50625
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0051332693641508,
+    [
+     0.5265,
+     0.51825,
+     0.513
+    ]
+   ]
+  },
+  "10 of 64x64, 16 rows, lanes x2.5|0.5|qwen4_35b_a3b|16|bf16|analytic": {
+   "speed": [
+    1.0504905969286604,
+    [
+     0.704,
+     0.632,
+     0.56775
+    ]
+   ],
+   "energy": [
+    0.9889615323491966,
+    [
+     0.558,
+     0.51825,
+     0.50325
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0073247068170537,
+    [
+     0.53325,
+     0.524,
+     0.51675
+    ]
+   ]
+  },
+  "10 of 64x64, 16 rows, lanes x2.5|0.5|qwen3_8b|16|bf16|accelforge": {
+   "speed": [
+    1.2065594275140867,
+    [
+     0.966,
+     0.8565,
+     0.713
+    ]
+   ],
+   "energy": [
+    0.9490070693622326,
+    [
+     0.65475,
+     0.57975,
+     0.53925
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0117041979371568,
+    [
+     0.5855,
+     0.549,
+     0.531
+    ]
+   ]
+  },
+  "10 of 64x64, 16 rows, lanes x2.5|0.5|qwen3_8b|16|bf16|analytic": {
+   "speed": [
+    1.1664474048171525,
+    [
+     0.9655,
+     0.8465,
+     0.705
+    ]
+   ],
+   "energy": [
+    0.9592044452792914,
+    [
+     0.666,
+     0.59,
+     0.54125
+    ]
+   ],
+   "energy_same_traffic": [
+    1.008501413843942,
+    [
+     0.552,
+     0.5275,
+     0.52175
+    ]
+   ]
+  },
+  "10 of 64x64, 16 rows, lanes x2.5|1|qwen4_35b_a3b|16|int8|accelforge": {
+   "speed": [
+    1.041598420779069,
+    [
+     0.693,
+     0.6135,
+     0.5585
+    ]
+   ],
+   "energy": [
+    0.994191726878316,
+    [
+     0.53475,
+     0.5135,
+     0.502
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0117883340569176,
+    [
+     0.56175,
+     0.53525,
+     0.51925
+    ]
+   ]
+  },
+  "10 of 64x64, 16 rows, lanes x2.5|1|qwen4_35b_a3b|16|int8|analytic": {
+   "speed": [
+    1.047844687360763,
+    [
+     0.70875,
+     0.626,
+     0.5665
+    ]
+   ],
+   "energy": [
+    0.991178185958858,
+    [
+     0.54675,
+     0.51925,
+     0.50375
+    ]
+   ],
+   "energy_same_traffic": [
+    1.011471517778273,
+    [
+     0.56225,
+     0.534,
+     0.52
+    ]
+   ]
+  },
+  "10 of 64x64, 16 rows, lanes x2.5|1|qwen4_35b_a3b|1|int8|accelforge": {
+   "speed": [
+    0.9407936256489864,
+    [
+     0.75925,
+     0.66475,
+     0.5925
+    ]
+   ],
+   "energy": [
+    1.0767454616571386,
+    [
+     0.7855,
+     0.676,
+     0.59425
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0457426528904306,
+    [
+     0.726,
+     0.6205,
+     0.565
+    ]
+   ]
+  },
+  "10 of 64x64, 16 rows, lanes x2.5|1|qwen4_35b_a3b|1|int8|analytic": {
+   "speed": [
+    0.9707973330517276,
+    [
+     0.6135,
+     0.571,
+     0.53975
+    ]
+   ],
+   "energy": [
+    1.0415244627940747,
+    [
+     0.65625,
+     0.59375,
+     0.5475
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0268593189775783,
+    [
+     0.63625,
+     0.57125,
+     0.54075
+    ]
+   ]
+  },
+  "10 of 64x64, 16 rows, lanes x2.5|1|qwen4_35b_a3b|64|int8|accelforge": {
+   "speed": [
+    1.0646350087059593,
+    [
+     0.785,
+     0.6755,
+     0.589
+    ]
+   ],
+   "energy": [
+    0.9762209299801218,
+    [
+     0.60325,
+     0.549,
+     0.52125
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0041082892740256,
+    [
+     0.527,
+     0.51575,
+     0.514
+    ]
+   ]
+  },
+  "10 of 64x64, 16 rows, lanes x2.5|1|qwen4_35b_a3b|64|int8|analytic": {
+   "speed": [
+    1.0741025724820867,
+    [
+     0.799,
+     0.6895,
+     0.59725
+    ]
+   ],
+   "energy": [
+    0.9793226733259115,
+    [
+     0.584,
+     0.5345,
+     0.5125
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0116637946715603,
+    [
+     0.5695,
+     0.53875,
+     0.52425
+    ]
+   ]
+  },
+  "10 of 64x64, 16 rows, lanes x2.5|1|qwen3_8b|16|int8|accelforge": {
+   "speed": [
+    1.1682902391869723,
+    [
+     0.927,
+     0.81025,
+     0.68
+    ]
+   ],
+   "energy": [
+    0.9556390615249573,
+    [
+     0.638,
+     0.56825,
+     0.534
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0150690498319803,
+    [
+     0.6025,
+     0.5555,
+     0.534
+    ]
+   ]
+  },
+  "10 of 64x64, 16 rows, lanes x2.5|1|qwen3_8b|16|int8|analytic": {
+   "speed": [
+    1.142623067907138,
+    [
+     0.935,
+     0.80375,
+     0.67225
+    ]
+   ],
+   "energy": [
+    0.9598314265067143,
+    [
+     0.66375,
+     0.57975,
+     0.5335
+    ]
+   ],
+   "energy_same_traffic": [
+    1.011496725883986,
+    [
+     0.56775,
+     0.5385,
+     0.52225
+    ]
+   ]
+  },
+  "10 of 64x64, 16 rows, lanes x2.5|1|qwen4_35b_a3b|16|bf16|accelforge": {
+   "speed": [
+    1.0505994108569354,
+    [
+     0.70425,
+     0.63375,
+     0.5675
+    ]
+   ],
+   "energy": [
+    0.986125354259086,
+    [
+     0.5685,
+     0.52375,
+     0.50725
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0043099323241715,
+    [
+     0.522,
+     0.51625,
+     0.512
+    ]
+   ]
+  },
+  "10 of 64x64, 16 rows, lanes x2.5|1|qwen4_35b_a3b|16|bf16|analytic": {
+   "speed": [
+    1.0504905969286604,
+    [
+     0.704,
+     0.632,
+     0.56775
+    ]
+   ],
+   "energy": [
+    0.9884494676745182,
+    [
+     0.56,
+     0.519,
+     0.504
+    ]
+   ],
+   "energy_same_traffic": [
+    1.006525274987333,
+    [
+     0.53075,
+     0.52125,
+     0.515
+    ]
+   ]
+  },
+  "10 of 64x64, 16 rows, lanes x2.5|1|qwen3_8b|16|bf16|accelforge": {
+   "speed": [
+    1.2065594275140867,
+    [
+     0.966,
+     0.8565,
+     0.713
+    ]
+   ],
+   "energy": [
+    0.9482085061775279,
+    [
+     0.65925,
+     0.5815,
+     0.5415
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0093383152838173,
+    [
+     0.57325,
+     0.54275,
+     0.52675
+    ]
+   ]
+  },
+  "10 of 64x64, 16 rows, lanes x2.5|1|qwen3_8b|16|bf16|analytic": {
+   "speed": [
+    1.1664474048171525,
+    [
+     0.9655,
+     0.8465,
+     0.705
+    ]
+   ],
+   "energy": [
+    0.9586237631648685,
+    [
+     0.66775,
+     0.59225,
+     0.5425
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0067894535084612,
+    [
+     0.544,
+     0.523,
+     0.518
+    ]
+   ]
+  },
+  "11 of 64x64, 8 rows, lanes x2.5|0.5|qwen4_35b_a3b|16|int8|accelforge": {
+   "speed": [
+    1.0646817035411127,
+    [
+     0.54,
+     0.5285,
+     0.5175
+    ]
+   ],
+   "energy": [
+    1.0613415644291675,
+    [
+     0.83175,
+     0.70725,
+     0.61325
+    ]
+   ],
+   "energy_same_traffic": [
+    1.08944845220556,
+    [
+     0.90725,
+     0.73825,
+     0.6275
+    ]
+   ]
+  },
+  "11 of 64x64, 8 rows, lanes x2.5|0.5|qwen4_35b_a3b|16|int8|analytic": {
+   "speed": [
+    1.073216368954802,
+    [
+     0.56375,
+     0.5445,
+     0.52475
+    ]
+   ],
+   "energy": [
+    1.0564474900047933,
+    [
+     0.825,
+     0.701,
+     0.60875
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0882799557363874,
+    [
+     0.90575,
+     0.73675,
+     0.62675
+    ]
+   ]
+  },
+  "11 of 64x64, 8 rows, lanes x2.5|0.5|qwen4_35b_a3b|1|int8|accelforge": {
+   "speed": [
+    0.8681504271299164,
+    [
+     0.94825,
+     0.84975,
+     0.72025
+    ]
+   ],
+   "energy": [
+    1.2099753022225264,
+    [
+     0.97775,
+     0.87175,
+     0.72475
+    ]
+   ],
+   "energy_same_traffic": [
+    1.1282774795344053,
+    [
+     0.95275,
+     0.7995,
+     0.66375
+    ]
+   ]
+  },
+  "11 of 64x64, 8 rows, lanes x2.5|0.5|qwen4_35b_a3b|1|int8|analytic": {
+   "speed": [
+    0.9003650490552609,
+    [
+     0.88875,
+     0.7965,
+     0.68675
+    ]
+   ],
+   "energy": [
+    1.1897933230804167,
+    [
+     0.9655,
+     0.8625,
+     0.715
+    ]
+   ],
+   "energy_same_traffic": [
+    1.12976724147831,
+    [
+     0.95675,
+     0.80675,
+     0.66775
+    ]
+   ]
+  },
+  "11 of 64x64, 8 rows, lanes x2.5|0.5|qwen4_35b_a3b|64|int8|accelforge": {
+   "speed": [
+    1.1020127103868913,
+    [
+     0.7605,
+     0.65825,
+     0.59025
+    ]
+   ],
+   "energy": [
+    1.018693892086274,
+    [
+     0.67,
+     0.598,
+     0.5525
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0629352260688854,
+    [
+     0.81675,
+     0.6765,
+     0.59425
+    ]
+   ]
+  },
+  "11 of 64x64, 8 rows, lanes x2.5|0.5|qwen4_35b_a3b|64|int8|analytic": {
+   "speed": [
+    1.1120220892349901,
+    [
+     0.7785,
+     0.66875,
+     0.59725
+    ]
+   ],
+   "energy": [
+    1.0206580981042945,
+    [
+     0.686,
+     0.6085,
+     0.56075
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0697726567649957,
+    [
+     0.844,
+     0.6935,
+     0.60425
+    ]
+   ]
+  },
+  "11 of 64x64, 8 rows, lanes x2.5|0.5|qwen3_8b|16|int8|accelforge": {
+   "speed": [
+    1.1164984383814893,
+    [
+     0.84175,
+     0.73625,
+     0.62725
+    ]
+   ],
+   "energy": [
+    0.9746317141719104,
+    [
+     0.57425,
+     0.53875,
+     0.517
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0182981363621293,
+    [
+     0.61025,
+     0.55875,
+     0.5365
+    ]
+   ]
+  },
+  "11 of 64x64, 8 rows, lanes x2.5|0.5|qwen3_8b|16|int8|analytic": {
+   "speed": [
+    1.205815208499425,
+    [
+     0.95975,
+     0.8395,
+     0.69675
+    ]
+   ],
+   "energy": [
+    0.9740444114474351,
+    [
+     0.5215,
+     0.5055,
+     0.49775
+    ]
+   ],
+   "energy_same_traffic": [
+    1.047647973037077,
+    [
+     0.76025,
+     0.64,
+     0.5775
+    ]
+   ]
+  },
+  "11 of 64x64, 8 rows, lanes x2.5|0.5|qwen4_35b_a3b|16|bf16|accelforge": {
+   "speed": [
+    1.0703904107367073,
+    [
+     0.5265,
+     0.5175,
+     0.50925
+    ]
+   ],
+   "energy": [
+    1.044466698869891,
+    [
+     0.7945,
+     0.67925,
+     0.5975
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0707293683730135,
+    [
+     0.8515,
+     0.704,
+     0.61225
+    ]
+   ]
+  },
+  "11 of 64x64, 8 rows, lanes x2.5|0.5|qwen4_35b_a3b|16|bf16|analytic": {
+   "speed": [
+    1.074259902026182,
+    [
+     0.5345,
+     0.52175,
+     0.515
+    ]
+   ],
+   "energy": [
+    1.0452097367598119,
+    [
+     0.79725,
+     0.683,
+     0.59875
+    ]
+   ],
+   "energy_same_traffic": [
+    1.072723904677922,
+    [
+     0.8605,
+     0.70775,
+     0.616
+    ]
+   ]
+  },
+  "11 of 64x64, 8 rows, lanes x2.5|0.5|qwen3_8b|16|bf16|accelforge": {
+   "speed": [
+    1.2100253979643478,
+    [
+     0.96425,
+     0.86325,
+     0.72275
+    ]
+   ],
+   "energy": [
+    0.9448486603426361,
+    [
+     0.6825,
+     0.59575,
+     0.54825
+    ]
+   ],
+   "energy_same_traffic": [
+    1.008100262805756,
+    [
+     0.56125,
+     0.53825,
+     0.52475
+    ]
+   ]
+  },
+  "11 of 64x64, 8 rows, lanes x2.5|0.5|qwen3_8b|16|bf16|analytic": {
+   "speed": [
+    1.2512573472733701,
+    [
+     0.98625,
+     0.90275,
+     0.752
+    ]
+   ],
+   "energy": [
+    0.9536656639738021,
+    [
+     0.6345,
+     0.57225,
+     0.53125
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0242331112613272,
+    [
+     0.63975,
+     0.58125,
+     0.54425
+    ]
+   ]
+  },
+  "11 of 64x64, 8 rows, lanes x2.5|1|qwen4_35b_a3b|16|int8|accelforge": {
+   "speed": [
+    1.0646817035411127,
+    [
+     0.54,
+     0.5285,
+     0.5175
+    ]
+   ],
+   "energy": [
+    1.0567064885042812,
+    [
+     0.82075,
+     0.69725,
+     0.60775
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0841468531895988,
+    [
+     0.89375,
+     0.72475,
+     0.62
+    ]
+   ]
+  },
+  "11 of 64x64, 8 rows, lanes x2.5|1|qwen4_35b_a3b|16|int8|analytic": {
+   "speed": [
+    1.073216368954802,
+    [
+     0.56375,
+     0.5445,
+     0.52475
+    ]
+   ],
+   "energy": [
+    1.051806219526302,
+    [
+     0.812,
+     0.68925,
+     0.603
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0828887049120324,
+    [
+     0.892,
+     0.7235,
+     0.6195
+    ]
+   ]
+  },
+  "11 of 64x64, 8 rows, lanes x2.5|1|qwen4_35b_a3b|1|int8|accelforge": {
+   "speed": [
+    0.8681504271299164,
+    [
+     0.94825,
+     0.84975,
+     0.72025
+    ]
+   ],
+   "energy": [
+    1.2039923431533097,
+    [
+     0.9765,
+     0.866,
+     0.71975
+    ]
+   ],
+   "energy_same_traffic": [
+    1.1236029528849727,
+    [
+     0.94825,
+     0.79125,
+     0.6585
+    ]
+   ]
+  },
+  "11 of 64x64, 8 rows, lanes x2.5|1|qwen4_35b_a3b|1|int8|analytic": {
+   "speed": [
+    0.9003650490552609,
+    [
+     0.88875,
+     0.7965,
+     0.68675
+    ]
+   ],
+   "energy": [
+    1.1836361279813576,
+    [
+     0.96325,
+     0.85725,
+     0.71075
+    ]
+   ],
+   "energy_same_traffic": [
+    1.124554167289046,
+    [
+     0.95,
+     0.79825,
+     0.662
+    ]
+   ]
+  },
+  "11 of 64x64, 8 rows, lanes x2.5|1|qwen4_35b_a3b|64|int8|accelforge": {
+   "speed": [
+    1.1020127103868913,
+    [
+     0.7605,
+     0.65825,
+     0.59025
+    ]
+   ],
+   "energy": [
+    1.0147455241781005,
+    [
+     0.65475,
+     0.59,
+     0.549
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0580295489935287,
+    [
+     0.80025,
+     0.666,
+     0.58725
+    ]
+   ]
+  },
+  "11 of 64x64, 8 rows, lanes x2.5|1|qwen4_35b_a3b|64|int8|analytic": {
+   "speed": [
+    1.1120220892349901,
+    [
+     0.7785,
+     0.66875,
+     0.59725
+    ]
+   ],
+   "energy": [
+    1.0167176559171724,
+    [
+     0.6725,
+     0.5995,
+     0.55575
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0647850957646077,
+    [
+     0.826,
+     0.68025,
+     0.59775
+    ]
+   ]
+  },
+  "11 of 64x64, 8 rows, lanes x2.5|1|qwen3_8b|16|int8|accelforge": {
+   "speed": [
+    1.1164984383814893,
+    [
+     0.84175,
+     0.73625,
+     0.62725
+    ]
+   ],
+   "energy": [
+    0.9728657415213395,
+    [
+     0.5835,
+     0.54325,
+     0.51875
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0154958133666405,
+    [
+     0.59575,
+     0.553,
+     0.53375
+    ]
+   ]
+  },
+  "11 of 64x64, 8 rows, lanes x2.5|1|qwen3_8b|16|int8|analytic": {
+   "speed": [
+    1.205815208499425,
+    [
+     0.95975,
+     0.8395,
+     0.69675
+    ]
+   ],
+   "energy": [
+    0.9709047939319334,
+    [
+     0.53475,
+     0.51125,
+     0.5025
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0425761436675756,
+    [
+     0.7385,
+     0.627,
+     0.5725
+    ]
+   ]
+  },
+  "11 of 64x64, 8 rows, lanes x2.5|1|qwen4_35b_a3b|16|bf16|accelforge": {
+   "speed": [
+    1.0703904107367073,
+    [
+     0.5265,
+     0.5175,
+     0.50925
+    ]
+   ],
+   "energy": [
+    1.039928986528236,
+    [
+     0.7815,
+     0.6695,
+     0.591
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0654817603085862,
+    [
+     0.83775,
+     0.6925,
+     0.6035
+    ]
+   ]
+  },
+  "11 of 64x64, 8 rows, lanes x2.5|1|qwen4_35b_a3b|16|bf16|analytic": {
+   "speed": [
+    1.074259902026182,
+    [
+     0.5345,
+     0.52175,
+     0.515
+    ]
+   ],
+   "energy": [
+    1.040698679697166,
+    [
+     0.78575,
+     0.67275,
+     0.59225
+    ]
+   ],
+   "energy_same_traffic": [
+    1.067462759557844,
+    [
+     0.8445,
+     0.69725,
+     0.60625
+    ]
+   ]
+  },
+  "11 of 64x64, 8 rows, lanes x2.5|1|qwen3_8b|16|bf16|accelforge": {
+   "speed": [
+    1.2100253979643478,
+    [
+     0.96425,
+     0.86325,
+     0.72275
+    ]
+   ],
+   "energy": [
+    0.9434813819657971,
+    [
+     0.68675,
+     0.599,
+     0.55075
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0050250470274202,
+    [
+     0.5485,
+     0.5305,
+     0.52025
+    ]
+   ]
+  },
+  "11 of 64x64, 8 rows, lanes x2.5|1|qwen3_8b|16|bf16|analytic": {
+   "speed": [
+    1.2512573472733701,
+    [
+     0.98625,
+     0.90275,
+     0.752
+    ]
+   ],
+   "energy": [
+    0.95163222774017,
+    [
+     0.64425,
+     0.57925,
+     0.535
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0201051383144382,
+    [
+     0.622,
+     0.57275,
+     0.53925
+    ]
+   ]
+  },
+  "11 of 128x32, 16 rows, lanes x2.5|0.5|qwen4_35b_a3b|16|int8|accelforge": {
+   "speed": [
+    1.0872636961148632,
+    [
+     0.6395,
+     0.59125,
+     0.55325
+    ]
+   ],
+   "energy": [
+    1.0444573409578326,
+    [
+     0.7765,
+     0.665,
+     0.5915
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0817824811368553,
+    [
+     0.88325,
+     0.719,
+     0.6165
+    ]
+   ]
+  },
+  "11 of 128x32, 16 rows, lanes x2.5|0.5|qwen4_35b_a3b|16|int8|analytic": {
+   "speed": [
+    1.1187160864900243,
+    [
+     0.716,
+     0.646,
+     0.58625
+    ]
+   ],
+   "energy": [
+    1.032045731059729,
+    [
+     0.74625,
+     0.64425,
+     0.5825
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0818923206231281,
+    [
+     0.887,
+     0.72175,
+     0.61875
+    ]
+   ]
+  },
+  "11 of 128x32, 16 rows, lanes x2.5|0.5|qwen4_35b_a3b|1|int8|accelforge": {
+   "speed": [
+    0.8294463093262971,
+    [
+     0.98075,
+     0.91325,
+     0.772
+    ]
+   ],
+   "energy": [
+    1.2433934486378042,
+    [
+     0.9905,
+     0.90225,
+     0.749
+    ]
+   ],
+   "energy_same_traffic": [
+    1.1323799400748644,
+    [
+     0.95675,
+     0.80675,
+     0.668
+    ]
+   ]
+  },
+  "11 of 128x32, 16 rows, lanes x2.5|0.5|qwen4_35b_a3b|1|int8|analytic": {
+   "speed": [
+    0.9077471792551087,
+    [
+     0.871,
+     0.78075,
+     0.6735
+    ]
+   ],
+   "energy": [
+    1.1818035847673647,
+    [
+     0.95875,
+     0.8525,
+     0.707
+    ]
+   ],
+   "energy_same_traffic": [
+    1.1268207031933757,
+    [
+     0.951,
+     0.801,
+     0.6645
+    ]
+   ]
+  },
+  "11 of 128x32, 16 rows, lanes x2.5|0.5|qwen4_35b_a3b|64|int8|accelforge": {
+   "speed": [
+    1.1538594599643952,
+    [
+     0.895,
+     0.7665,
+     0.653
+    ]
+   ],
+   "energy": [
+    0.9931135738236937,
+    [
+     0.44275,
+     0.46375,
+     0.47925
+    ]
+   ],
+   "energy_same_traffic": [
+    1.057070243757723,
+    [
+     0.79475,
+     0.661,
+     0.58775
+    ]
+   ]
+  },
+  "11 of 128x32, 16 rows, lanes x2.5|0.5|qwen4_35b_a3b|64|int8|analytic": {
+   "speed": [
+    1.1934786730952294,
+    [
+     0.93525,
+     0.81625,
+     0.67975
+    ]
+   ],
+   "energy": [
+    0.9801741966926009,
+    [
+     0.4785,
+     0.482,
+     0.487
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0596483885375034,
+    [
+     0.80925,
+     0.669,
+     0.59225
+    ]
+   ]
+  },
+  "11 of 128x32, 16 rows, lanes x2.5|0.5|qwen3_8b|16|int8|accelforge": {
+   "speed": [
+    1.0682929223875026,
+    [
+     0.78625,
+     0.676,
+     0.59575
+    ]
+   ],
+   "energy": [
+    1.0324797692651986,
+    [
+     0.621,
+     0.57025,
+     0.5415
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0595052845953494,
+    [
+     0.765,
+     0.647,
+     0.579
+    ]
+   ]
+  },
+  "11 of 128x32, 16 rows, lanes x2.5|0.5|qwen3_8b|16|int8|analytic": {
+   "speed": [
+    1.2691601458214177,
+    [
+     0.9785,
+     0.89725,
+     0.75625
+    ]
+   ],
+   "energy": [
+    0.9864559410375728,
+    [
+     0.486,
+     0.48875,
+     0.4905
+    ]
+   ],
+   "energy_same_traffic": [
+    1.079253247826447,
+    [
+     0.858,
+     0.69975,
+     0.61225
+    ]
+   ]
+  },
+  "11 of 128x32, 16 rows, lanes x2.5|0.5|qwen4_35b_a3b|16|bf16|accelforge": {
+   "speed": [
+    1.0649431823148128,
+    [
+     0.5085,
+     0.50475,
+     0.49925
+    ]
+   ],
+   "energy": [
+    1.108256113618795,
+    [
+     0.924,
+     0.7925,
+     0.66375
+    ]
+   ],
+   "energy_same_traffic": [
+    1.1328150424989911,
+    [
+     0.968,
+     0.823,
+     0.671
+    ]
+   ]
+  },
+  "11 of 128x32, 16 rows, lanes x2.5|0.5|qwen4_35b_a3b|16|bf16|analytic": {
+   "speed": [
+    1.0709429468899112,
+    [
+     0.524,
+     0.515,
+     0.508
+    ]
+   ],
+   "energy": [
+    1.1076333002542753,
+    [
+     0.924,
+     0.793,
+     0.66375
+    ]
+   ],
+   "energy_same_traffic": [
+    1.1342129104816152,
+    [
+     0.969,
+     0.82475,
+     0.67225
+    ]
+   ]
+  },
+  "11 of 128x32, 16 rows, lanes x2.5|0.5|qwen3_8b|16|bf16|accelforge": {
+   "speed": [
+    1.0272520672090046,
+    [
+     0.56475,
+     0.53225,
+     0.515
+    ]
+   ],
+   "energy": [
+    1.107079717804117,
+    [
+     0.8715,
+     0.72875,
+     0.6285
+    ]
+   ],
+   "energy_same_traffic": [
+    1.1168561019375387,
+    [
+     0.9115,
+     0.766,
+     0.64175
+    ]
+   ]
+  },
+  "11 of 128x32, 16 rows, lanes x2.5|0.5|qwen3_8b|16|bf16|analytic": {
+   "speed": [
+    1.245083173330343,
+    [
+     0.9835,
+     0.897,
+     0.74625
+    ]
+   ],
+   "energy": [
+    1.035279736034907,
+    [
+     0.69175,
+     0.6145,
+     0.56525
+    ]
+   ],
+   "energy_same_traffic": [
+    1.1050550937255688,
+    [
+     0.89625,
+     0.75075,
+     0.63625
+    ]
+   ]
+  },
+  "6 of 128x64, 16 rows, lanes x2|0.5|qwen4_35b_a3b|16|int8|accelforge": {
+   "speed": [
+    1.0767760696541597,
+    [
+     0.683,
+     0.614,
+     0.56825
+    ]
+   ],
+   "energy": [
+    1.0518798853347568,
+    [
+     0.76275,
+     0.65175,
+     0.58625
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0846175024052278,
+    [
+     0.88,
+     0.716,
+     0.61575
+    ]
+   ]
+  },
+  "6 of 128x64, 16 rows, lanes x2|0.5|qwen4_35b_a3b|16|int8|analytic": {
+   "speed": [
+    1.11009129787425,
+    [
+     0.7725,
+     0.67825,
+     0.605
+    ]
+   ],
+   "energy": [
+    1.03806745909361,
+    [
+     0.722,
+     0.63075,
+     0.57325
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0840517168716317,
+    [
+     0.88075,
+     0.718,
+     0.61775
+    ]
+   ]
+  },
+  "6 of 128x64, 16 rows, lanes x2|0.5|qwen4_35b_a3b|1|int8|accelforge": {
+   "speed": [
+    0.8665662448875562,
+    [
+     0.9265,
+     0.83075,
+     0.705
+    ]
+   ],
+   "energy": [
+    1.2468092107948785,
+    [
+     0.98775,
+     0.89375,
+     0.739
+    ]
+   ],
+   "energy_same_traffic": [
+    1.1615369479477093,
+    [
+     0.97825,
+     0.85,
+     0.69125
+    ]
+   ]
+  },
+  "6 of 128x64, 16 rows, lanes x2|0.5|qwen4_35b_a3b|1|int8|analytic": {
+   "speed": [
+    0.9811518646830447,
+    [
+     0.69075,
+     0.6305,
+     0.571
+    ]
+   ],
+   "energy": [
+    1.1588370339880998,
+    [
+     0.952,
+     0.82875,
+     0.68875
+    ]
+   ],
+   "energy_same_traffic": [
+    1.1482463220997465,
+    [
+     0.97425,
+     0.837,
+     0.686
+    ]
+   ]
+  },
+  "6 of 128x64, 16 rows, lanes x2|0.5|qwen4_35b_a3b|64|int8|accelforge": {
+   "speed": [
+    1.1171069302047003,
+    [
+     0.856,
+     0.73875,
+     0.633
+    ]
+   ],
+   "energy": [
+    0.9980147125691164,
+    [
+     0.46925,
+     0.483,
+     0.487
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0475266552486293,
+    [
+     0.74075,
+     0.6335,
+     0.5725
+    ]
+   ]
+  },
+  "6 of 128x64, 16 rows, lanes x2|0.5|qwen4_35b_a3b|64|int8|analytic": {
+   "speed": [
+    1.1580038435305422,
+    [
+     0.901,
+     0.78975,
+     0.667
+    ]
+   ],
+   "energy": [
+    0.9899080136704773,
+    [
+     0.48025,
+     0.48675,
+     0.48825
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0557465659846703,
+    [
+     0.7815,
+     0.6525,
+     0.58375
+    ]
+   ]
+  },
+  "6 of 128x64, 16 rows, lanes x2|0.5|qwen3_8b|16|int8|accelforge": {
+   "speed": [
+    1.1747873953735366,
+    [
+     0.97175,
+     0.87025,
+     0.7235
+    ]
+   ],
+   "energy": [
+    1.009787804366165,
+    [
+     0.51675,
+     0.516,
+     0.51075
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0734550332709307,
+    [
+     0.81275,
+     0.6735,
+     0.59425
+    ]
+   ]
+  },
+  "6 of 128x64, 16 rows, lanes x2|0.5|qwen3_8b|16|int8|analytic": {
+   "speed": [
+    1.2974109272620702,
+    [
+     0.9885,
+     0.92775,
+     0.78975
+    ]
+   ],
+   "energy": [
+    0.9673784038887192,
+    [
+     0.59075,
+     0.54575,
+     0.5205
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0665669272362448,
+    [
+     0.81075,
+     0.67225,
+     0.594
+    ]
+   ]
+  },
+  "6 of 128x64, 16 rows, lanes x2|0.5|qwen4_35b_a3b|16|bf16|accelforge": {
+   "speed": [
+    1.0708111412221282,
+    [
+     0.60525,
+     0.568,
+     0.536
+    ]
+   ],
+   "energy": [
+    1.0904139366096064,
+    [
+     0.879,
+     0.74225,
+     0.63275
+    ]
+   ],
+   "energy_same_traffic": [
+    1.1167332182804193,
+    [
+     0.94325,
+     0.787,
+     0.651
+    ]
+   ]
+  },
+  "6 of 128x64, 16 rows, lanes x2|0.5|qwen4_35b_a3b|16|bf16|analytic": {
+   "speed": [
+    1.0775853241451223,
+    [
+     0.623,
+     0.5835,
+     0.547
+    ]
+   ],
+   "energy": [
+    1.0891336916327041,
+    [
+     0.8775,
+     0.7405,
+     0.63225
+    ]
+   ],
+   "energy_same_traffic": [
+    1.1176802921483608,
+    [
+     0.945,
+     0.79025,
+     0.652
+    ]
+   ]
+  },
+  "6 of 128x64, 16 rows, lanes x2|0.5|qwen3_8b|16|bf16|accelforge": {
+   "speed": [
+    1.1262666730435187,
+    [
+     0.912,
+     0.78275,
+     0.65575
+    ]
+   ],
+   "energy": [
+    1.0510542381591217,
+    [
+     0.70575,
+     0.61975,
+     0.57
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0926479171436978,
+    [
+     0.85925,
+     0.71525,
+     0.61925
+    ]
+   ]
+  },
+  "6 of 128x64, 16 rows, lanes x2|0.5|qwen3_8b|16|bf16|analytic": {
+   "speed": [
+    1.3023011587875053,
+    [
+     0.99175,
+     0.93825,
+     0.79825
+    ]
+   ],
+   "energy": [
+    0.983003768412404,
+    [
+     0.53075,
+     0.50825,
+     0.49925
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0646582724763118,
+    [
+     0.78725,
+     0.662,
+     0.59125
+    ]
+   ]
+  },
+  "8 of 64x64, twice D's ports, lanes x5.5|1|qwen4_35b_a3b|16|int8|accelforge": {
+   "speed": [
+    1.0717735425144808,
+    [
+     0.9005,
+     0.74075,
+     0.62325
+    ]
+   ],
+   "energy": [
+    1.0188388731328293,
+    [
+     0.524,
+     0.51275,
+     0.50925
+    ]
+   ],
+   "energy_same_traffic": [
+    1.050544067871763,
+    [
+     0.75775,
+     0.62475,
+     0.56575
+    ]
+   ]
+  },
+  "8 of 64x64, twice D's ports, lanes x5.5|1|qwen4_35b_a3b|16|int8|analytic": {
+   "speed": [
+    1.0851978151445951,
+    [
+     0.916,
+     0.758,
+     0.63825
+    ]
+   ],
+   "energy": [
+    1.015333092320717,
+    [
+     0.51925,
+     0.50825,
+     0.50675
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0528455185860723,
+    [
+     0.7705,
+     0.63225,
+     0.56925
+    ]
+   ]
+  },
+  "8 of 64x64, twice D's ports, lanes x5.5|1|qwen4_35b_a3b|1|int8|accelforge": {
+   "speed": [
+    1.0142782648325994,
+    [
+     0.59,
+     0.543,
+     0.51925
+    ]
+   ],
+   "energy": [
+    1.0621157400876478,
+    [
+     0.7775,
+     0.63925,
+     0.57775
+    ]
+   ],
+   "energy_same_traffic": [
+    1.069260427290777,
+    [
+     0.8425,
+     0.678,
+     0.594
+    ]
+   ]
+  },
+  "8 of 64x64, twice D's ports, lanes x5.5|1|qwen4_35b_a3b|1|int8|analytic": {
+   "speed": [
+    1.0143093245097716,
+    [
+     0.59125,
+     0.54425,
+     0.5195
+    ]
+   ],
+   "energy": [
+    1.0632433110126065,
+    [
+     0.78,
+     0.64125,
+     0.579
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0704612466132344,
+    [
+     0.84575,
+     0.679,
+     0.5965
+    ]
+   ]
+  },
+  "8 of 64x64, twice D's ports, lanes x5.5|1|qwen4_35b_a3b|64|int8|accelforge": {
+   "speed": [
+    1.1013689957121795,
+    [
+     0.9455,
+     0.80975,
+     0.674
+    ]
+   ],
+   "energy": [
+    0.9992051458131984,
+    [
+     0.584,
+     0.54025,
+     0.51675
+    ]
+   ],
+   "energy_same_traffic": [
+    1.044627667610372,
+    [
+     0.71675,
+     0.60725,
+     0.55775
+    ]
+   ]
+  },
+  "8 of 64x64, twice D's ports, lanes x5.5|1|qwen4_35b_a3b|64|int8|analytic": {
+   "speed": [
+    1.1231852750923823,
+    [
+     0.959,
+     0.82675,
+     0.69025
+    ]
+   ],
+   "energy": [
+    0.9985539676543753,
+    [
+     0.56775,
+     0.53425,
+     0.51475
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0538354187535175,
+    [
+     0.76675,
+     0.633,
+     0.56775
+    ]
+   ]
+  },
+  "8 of 64x64, twice D's ports, lanes x5.5|1|qwen3_8b|16|int8|accelforge": {
+   "speed": [
+    1.0837832829199812,
+    [
+     0.87875,
+     0.742,
+     0.62725
+    ]
+   ],
+   "energy": [
+    0.9867216689247722,
+    [
+     0.5965,
+     0.541,
+     0.52075
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0201843843860954,
+    [
+     0.60025,
+     0.5515,
+     0.5305
+    ]
+   ]
+  },
+  "8 of 64x64, twice D's ports, lanes x5.5|1|qwen3_8b|16|int8|analytic": {
+   "speed": [
+    1.107425502619139,
+    [
+     0.91975,
+     0.76425,
+     0.6495
+    ]
+   ],
+   "energy": [
+    1.0046688038801541,
+    [
+     0.508,
+     0.50425,
+     0.5045
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0475995769346413,
+    [
+     0.758,
+     0.62475,
+     0.5675
+    ]
+   ]
+  },
+  "8 of 64x64, twice D's ports, lanes x5.5|1|qwen4_35b_a3b|16|bf16|accelforge": {
+   "speed": [
+    1.0378668662956896,
+    [
+     0.77825,
+     0.6345,
+     0.56475
+    ]
+   ],
+   "energy": [
+    1.027514817750726,
+    [
+     0.61725,
+     0.5615,
+     0.5375
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0422673935742055,
+    [
+     0.7395,
+     0.6125,
+     0.56075
+    ]
+   ]
+  },
+  "8 of 64x64, twice D's ports, lanes x5.5|1|qwen4_35b_a3b|16|bf16|analytic": {
+   "speed": [
+    1.0384605752136993,
+    [
+     0.78225,
+     0.6375,
+     0.56625
+    ]
+   ],
+   "energy": [
+    1.027201288965657,
+    [
+     0.61625,
+     0.56075,
+     0.53675
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0421184148342004,
+    [
+     0.73875,
+     0.61225,
+     0.56075
+    ]
+   ]
+  },
+  "8 of 64x64, twice D's ports, lanes x5.5|1|qwen3_8b|16|bf16|accelforge": {
+   "speed": [
+    1.0479548197706159,
+    [
+     0.76425,
+     0.6265,
+     0.5575
+    ]
+   ],
+   "energy": [
+    1.0077324021023704,
+    [
+     0.5415,
+     0.52425,
+     0.517
+    ]
+   ],
+   "energy_same_traffic": [
+    1.024885979233098,
+    [
+     0.64375,
+     0.5735,
+     0.5395
+    ]
+   ]
+  },
+  "8 of 64x64, twice D's ports, lanes x5.5|1|qwen3_8b|16|bf16|analytic": {
+   "speed": [
+    1.0226605079157136,
+    [
+     0.6575,
+     0.56825,
+     0.5315
+    ]
+   ],
+   "energy": [
+    1.0295512066619867,
+    [
+     0.6635,
+     0.58075,
+     0.54625
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0374844359891757,
+    [
+     0.71875,
+     0.6045,
+     0.5535
+    ]
+   ]
+  },
+  "12 of 64x64, 8 rows, lanes x4|1|qwen4_35b_a3b|16|int8|accelforge": {
+   "speed": [
+    1.109229084215431,
+    [
+     0.79575,
+     0.693,
+     0.61525
+    ]
+   ],
+   "energy": [
+    1.067974063451434,
+    [
+     0.80475,
+     0.68125,
+     0.59875
+    ]
+   ],
+   "energy_same_traffic": [
+    1.1142414712851376,
+    [
+     0.943,
+     0.77875,
+     0.65325
+    ]
+   ]
+  },
+  "12 of 64x64, 8 rows, lanes x4|1|qwen4_35b_a3b|16|int8|analytic": {
+   "speed": [
+    1.1198876589944085,
+    [
+     0.82,
+     0.711,
+     0.62525
+    ]
+   ],
+   "energy": [
+    1.0627374074320806,
+    [
+     0.79125,
+     0.6735,
+     0.59325
+    ]
+   ],
+   "energy_same_traffic": [
+    1.1134773157801972,
+    [
+     0.9425,
+     0.7785,
+     0.653
+    ]
+   ]
+  },
+  "12 of 64x64, 8 rows, lanes x4|1|qwen4_35b_a3b|1|int8|accelforge": {
+   "speed": [
+    0.8592692577217846,
+    [
+     0.96475,
+     0.87,
+     0.73525
+    ]
+   ],
+   "energy": [
+    1.273309384023207,
+    [
+     0.994,
+     0.92375,
+     0.7685
+    ]
+   ],
+   "energy_same_traffic": [
+    1.1821045783535145,
+    [
+     0.9875,
+     0.8825,
+     0.71475
+    ]
+   ]
+  },
+  "12 of 64x64, 8 rows, lanes x4|1|qwen4_35b_a3b|1|int8|analytic": {
+   "speed": [
+    0.90786719197336,
+    [
+     0.883,
+     0.78425,
+     0.677
+    ]
+   ],
+   "energy": [
+    1.2352157101641266,
+    [
+     0.98875,
+     0.89825,
+     0.75125
+    ]
+   ],
+   "energy_same_traffic": [
+    1.1784377147169702,
+    [
+     0.98525,
+     0.879,
+     0.71175
+    ]
+   ]
+  },
+  "12 of 64x64, 8 rows, lanes x4|1|qwen4_35b_a3b|64|int8|accelforge": {
+   "speed": [
+    1.170642107795503,
+    [
+     0.94925,
+     0.83275,
+     0.69325
+    ]
+   ],
+   "energy": [
+    1.0180181555550363,
+    [
+     0.59825,
+     0.55725,
+     0.53425
+    ]
+   ],
+   "energy_same_traffic": [
+    1.089070274756389,
+    [
+     0.88,
+     0.7235,
+     0.61925
+    ]
+   ]
+  },
+  "12 of 64x64, 8 rows, lanes x4|1|qwen4_35b_a3b|64|int8|analytic": {
+   "speed": [
+    1.1850933002043817,
+    [
+     0.95675,
+     0.847,
+     0.69875
+    ]
+   ],
+   "energy": [
+    1.0184851718038432,
+    [
+     0.61725,
+     0.56825,
+     0.53825
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0961872241616069,
+    [
+     0.89825,
+     0.74025,
+     0.627
+    ]
+   ]
+  },
+  "12 of 64x64, 8 rows, lanes x4|1|qwen3_8b|16|int8|accelforge": {
+   "speed": [
+    1.1964641671571328,
+    [
+     0.9275,
+     0.8365,
+     0.70825
+    ]
+   ],
+   "energy": [
+    0.9702004404993427,
+    [
+     0.578,
+     0.54225,
+     0.51725
+    ]
+   ],
+   "energy_same_traffic": [
+    1.040145063086541,
+    [
+     0.7055,
+     0.61675,
+     0.5645
+    ]
+   ]
+  },
+  "12 of 64x64, 8 rows, lanes x4|1|qwen3_8b|16|int8|analytic": {
+   "speed": [
+    1.2981025752012592,
+    [
+     0.99325,
+     0.933,
+     0.78625
+    ]
+   ],
+   "energy": [
+    0.969420760675421,
+    [
+     0.562,
+     0.52275,
+     0.5085
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0701232952659754,
+    [
+     0.833,
+     0.6915,
+     0.601
+    ]
+   ]
+  },
+  "12 of 64x64, 8 rows, lanes x4|1|qwen4_35b_a3b|16|bf16|accelforge": {
+   "speed": [
+    1.101218065362518,
+    [
+     0.72275,
+     0.648,
+     0.58825
+    ]
+   ],
+   "energy": [
+    1.0520164689999938,
+    [
+     0.77575,
+     0.66675,
+     0.58775
+    ]
+   ],
+   "energy_same_traffic": [
+    1.089075597641241,
+    [
+     0.88725,
+     0.7335,
+     0.6255
+    ]
+   ]
+  },
+  "12 of 64x64, 8 rows, lanes x4|1|qwen4_35b_a3b|16|bf16|analytic": {
+   "speed": [
+    1.1058968592645946,
+    [
+     0.73425,
+     0.65575,
+     0.59325
+    ]
+   ],
+   "energy": [
+    1.0523604902024728,
+    [
+     0.77725,
+     0.668,
+     0.5885
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0908301072444948,
+    [
+     0.893,
+     0.7375,
+     0.62725
+    ]
+   ]
+  },
+  "12 of 64x64, 8 rows, lanes x4|1|qwen3_8b|16|bf16|accelforge": {
+   "speed": [
+    1.3115404146077538,
+    [
+     0.9865,
+     0.93375,
+     0.8
+    ]
+   ],
+   "energy": [
+    0.9364450852696626,
+    [
+     0.7105,
+     0.6185,
+     0.56075
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0242655767775077,
+    [
+     0.634,
+     0.5755,
+     0.545
+    ]
+   ]
+  },
+  "12 of 64x64, 8 rows, lanes x4|1|qwen3_8b|16|bf16|analytic": {
+   "speed": [
+    1.355183871586942,
+    [
+     0.997,
+     0.966,
+     0.833
+    ]
+   ],
+   "energy": [
+    0.9454106711416218,
+    [
+     0.682,
+     0.5995,
+     0.54575
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0386100199749444,
+    [
+     0.6955,
+     0.609,
+     0.56275
+    ]
+   ]
+  },
+  "14 of 64x64, 16 rows, lanes x3|1|qwen4_35b_a3b|16|int8|accelforge": {
+   "speed": [
+    1.108192844025096,
+    [
+     0.85275,
+     0.7515,
+     0.64625
+    ]
+   ],
+   "energy": [
+    0.9954995242155436,
+    [
+     0.53325,
+     0.51325,
+     0.4995
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0395733742760982,
+    [
+     0.69325,
+     0.60375,
+     0.56025
+    ]
+   ]
+  },
+  "14 of 64x64, 16 rows, lanes x3|1|qwen4_35b_a3b|16|int8|analytic": {
+   "speed": [
+    1.121612636248123,
+    [
+     0.88125,
+     0.77275,
+     0.66025
+    ]
+   ],
+   "energy": [
+    0.9894494118347573,
+    [
+     0.55475,
+     0.52575,
+     0.50675
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0388332231737452,
+    [
+     0.692,
+     0.60275,
+     0.56025
+    ]
+   ]
+  },
+  "14 of 64x64, 16 rows, lanes x3|1|qwen4_35b_a3b|1|int8|accelforge": {
+   "speed": [
+    0.8676178827663849,
+    [
+     0.91875,
+     0.81875,
+     0.69125
+    ]
+   ],
+   "energy": [
+    1.2312605521213709,
+    [
+     0.98025,
+     0.87025,
+     0.722
+    ]
+   ],
+   "energy_same_traffic": [
+    1.1486934413126293,
+    [
+     0.96675,
+     0.82125,
+     0.68
+    ]
+   ]
+  },
+  "14 of 64x64, 16 rows, lanes x3|1|qwen4_35b_a3b|1|int8|analytic": {
+   "speed": [
+    0.9169487854357534,
+    [
+     0.77775,
+     0.6925,
+     0.61
+    ]
+   ],
+   "energy": [
+    1.1349219813550813,
+    [
+     0.882,
+     0.75525,
+     0.6425
+    ]
+   ],
+   "energy_same_traffic": [
+    1.088130858010253,
+    [
+     0.86225,
+     0.71075,
+     0.61025
+    ]
+   ]
+  },
+  "14 of 64x64, 16 rows, lanes x3|1|qwen4_35b_a3b|64|int8|accelforge": {
+   "speed": [
+    1.178408361685088,
+    [
+     0.96175,
+     0.86675,
+     0.72075
+    ]
+   ],
+   "energy": [
+    0.9638735080024365,
+    [
+     0.669,
+     0.58675,
+     0.5415
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0354043480462387,
+    [
+     0.672,
+     0.5935,
+     0.5555
+    ]
+   ]
+  },
+  "14 of 64x64, 16 rows, lanes x3|1|qwen4_35b_a3b|64|int8|analytic": {
+   "speed": [
+    1.1967537097394187,
+    [
+     0.966,
+     0.878,
+     0.729
+    ]
+   ],
+   "energy": [
+    0.9630042702135742,
+    [
+     0.653,
+     0.57975,
+     0.53275
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0423098297516595,
+    [
+     0.70825,
+     0.6105,
+     0.565
+    ]
+   ]
+  },
+  "14 of 64x64, 16 rows, lanes x3|1|qwen3_8b|16|int8|accelforge": {
+   "speed": [
+    1.3435887058756297,
+    [
+     0.97525,
+     0.938,
+     0.82875
+    ]
+   ],
+   "energy": [
+    0.9263938791361858,
+    [
+     0.75975,
+     0.668,
+     0.5865
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0351624392429217,
+    [
+     0.66175,
+     0.59025,
+     0.55525
+    ]
+   ]
+  },
+  "14 of 64x64, 16 rows, lanes x3|1|qwen3_8b|16|int8|analytic": {
+   "speed": [
+    1.3851833687523667,
+    [
+     0.9965,
+     0.96925,
+     0.859
+    ]
+   ],
+   "energy": [
+    0.9098121928654231,
+    [
+     0.827,
+     0.70275,
+     0.60275
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0286909135642683,
+    [
+     0.64975,
+     0.58025,
+     0.5485
+    ]
+   ]
+  },
+  "14 of 64x64, 16 rows, lanes x3|1|qwen4_35b_a3b|16|bf16|accelforge": {
+   "speed": [
+    1.1198253553831836,
+    [
+     0.861,
+     0.75775,
+     0.6565
+    ]
+   ],
+   "energy": [
+    0.9840550596816642,
+    [
+     0.5795,
+     0.53475,
+     0.50925
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0254020281701508,
+    [
+     0.624,
+     0.572,
+     0.544
+    ]
+   ]
+  },
+  "14 of 64x64, 16 rows, lanes x3|1|qwen4_35b_a3b|16|bf16|analytic": {
+   "speed": [
+    1.1252538593252512,
+    [
+     0.87,
+     0.7675,
+     0.66425
+    ]
+   ],
+   "energy": [
+    0.9837073656349,
+    [
+     0.58225,
+     0.5365,
+     0.5095
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0265436525418794,
+    [
+     0.63275,
+     0.5745,
+     0.54525
+    ]
+   ]
+  },
+  "14 of 64x64, 16 rows, lanes x3|1|qwen3_8b|16|bf16|accelforge": {
+   "speed": [
+    1.4582501435200195,
+    [
+     0.993,
+     0.97475,
+     0.88225
+    ]
+   ],
+   "energy": [
+    0.9145156009268068,
+    [
+     0.79625,
+     0.68475,
+     0.59525
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0311381421767314,
+    [
+     0.6515,
+     0.58575,
+     0.55025
+    ]
+   ]
+  },
+  "14 of 64x64, 16 rows, lanes x3|1|qwen3_8b|16|bf16|analytic": {
+   "speed": [
+    1.4557132483760422,
+    [
+     0.996,
+     0.9795,
+     0.8875
+    ]
+   ],
+   "energy": [
+    0.9154736197058236,
+    [
+     0.81375,
+     0.687,
+     0.5935
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0253625139374853,
+    [
+     0.628,
+     0.574,
+     0.54375
+    ]
+   ]
+  },
+  "16 of 64x64, 8 rows, lanes x3.5|1|qwen4_35b_a3b|16|int8|accelforge": {
+   "speed": [
+    1.1496131739371112,
+    [
+     0.906,
+     0.807,
+     0.68375
+    ]
+   ],
+   "energy": [
+    1.0574913740408773,
+    [
+     0.7125,
+     0.63075,
+     0.56975
+    ]
+   ],
+   "energy_same_traffic": [
+    1.1184316768225073,
+    [
+     0.9355,
+     0.775,
+     0.65225
+    ]
+   ]
+  },
+  "16 of 64x64, 8 rows, lanes x3.5|1|qwen4_35b_a3b|16|int8|analytic": {
+   "speed": [
+    1.1626833630019173,
+    [
+     0.928,
+     0.82925,
+     0.6965
+    ]
+   ],
+   "energy": [
+    1.0506040536653491,
+    [
+     0.691,
+     0.614,
+     0.5615
+    ]
+   ],
+   "energy_same_traffic": [
+    1.1166814579331141,
+    [
+     0.93375,
+     0.7715,
+     0.65075
+    ]
+   ]
+  },
+  "16 of 64x64, 8 rows, lanes x3.5|1|qwen4_35b_a3b|1|int8|accelforge": {
+   "speed": [
+    0.8422532443991607,
+    [
+     0.97525,
+     0.90025,
+     0.7635
+    ]
+   ],
+   "energy": [
+    1.3664706820124224,
+    [
+     0.999,
+     0.9665,
+     0.82275
+    ]
+   ],
+   "energy_same_traffic": [
+    1.2556810306893802,
+    [
+     0.9975,
+     0.944,
+     0.7825
+    ]
+   ]
+  },
+  "16 of 64x64, 8 rows, lanes x3.5|1|qwen4_35b_a3b|1|int8|analytic": {
+   "speed": [
+    0.8750118474914255,
+    [
+     0.911,
+     0.8085,
+     0.6845
+    ]
+   ],
+   "energy": [
+    1.2813204883715494,
+    [
+     0.99175,
+     0.9105,
+     0.7605
+    ]
+   ],
+   "energy_same_traffic": [
+    1.199944283277009,
+    [
+     0.9905,
+     0.8975,
+     0.72575
+    ]
+   ]
+  },
+  "16 of 64x64, 8 rows, lanes x3.5|1|qwen4_35b_a3b|64|int8|accelforge": {
+   "speed": [
+    1.2444115563276985,
+    [
+     0.98375,
+     0.925,
+     0.777
+    ]
+   ],
+   "energy": [
+    1.008669521340784,
+    [
+     0.5195,
+     0.514,
+     0.516
+    ]
+   ],
+   "energy_same_traffic": [
+    1.1043867325333572,
+    [
+     0.90825,
+     0.74725,
+     0.633
+    ]
+   ]
+  },
+  "16 of 64x64, 8 rows, lanes x3.5|1|qwen4_35b_a3b|64|int8|analytic": {
+   "speed": [
+    1.2623447980372882,
+    [
+     0.98775,
+     0.93175,
+     0.7885
+    ]
+   ],
+   "energy": [
+    0.9993353615880368,
+    [
+     0.50925,
+     0.5005,
+     0.4925
+    ]
+   ],
+   "energy_same_traffic": [
+    1.1026250463459786,
+    [
+     0.9055,
+     0.74525,
+     0.63125
+    ]
+   ]
+  },
+  "16 of 64x64, 8 rows, lanes x3.5|1|qwen3_8b|16|int8|accelforge": {
+   "speed": [
+    1.499926383506932,
+    [
+     0.988,
+     0.9705,
+     0.8805
+    ]
+   ],
+   "energy": [
+    0.9128269438348642,
+    [
+     0.7515,
+     0.654,
+     0.57525
+    ]
+   ],
+   "energy_same_traffic": [
+    1.058099366215231,
+    [
+     0.79325,
+     0.66825,
+     0.5935
+    ]
+   ]
+  },
+  "16 of 64x64, 8 rows, lanes x3.5|1|qwen3_8b|16|int8|analytic": {
+   "speed": [
+    1.5223762959796698,
+    [
+     0.9965,
+     0.98675,
+     0.90825
+    ]
+   ],
+   "energy": [
+    0.910309003507933,
+    [
+     0.815,
+     0.69025,
+     0.59525
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0612045041356946,
+    [
+     0.78575,
+     0.66625,
+     0.58675
+    ]
+   ]
+  },
+  "16 of 64x64, 8 rows, lanes x3.5|1|qwen4_35b_a3b|16|bf16|accelforge": {
+   "speed": [
+    1.1740297946207168,
+    [
+     0.91475,
+     0.82875,
+     0.6985
+    ]
+   ],
+   "energy": [
+    1.035962406708155,
+    [
+     0.65575,
+     0.598,
+     0.55075
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0956399225938893,
+    [
+     0.889,
+     0.73675,
+     0.6275
+    ]
+   ]
+  },
+  "16 of 64x64, 8 rows, lanes x3.5|1|qwen4_35b_a3b|16|bf16|analytic": {
+   "speed": [
+    1.1610872005806374,
+    [
+     0.906,
+     0.817,
+     0.6895
+    ]
+   ],
+   "energy": [
+    1.0397208964331441,
+    [
+     0.665,
+     0.60225,
+     0.555
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0953236846622139,
+    [
+     0.8875,
+     0.7355,
+     0.62625
+    ]
+   ]
+  },
+  "16 of 64x64, 8 rows, lanes x3.5|1|qwen3_8b|16|bf16|accelforge": {
+   "speed": [
+    1.6613954594682903,
+    [
+     0.99675,
+     0.98825,
+     0.933
+    ]
+   ],
+   "energy": [
+    0.8880545192269073,
+    [
+     0.83675,
+     0.71475,
+     0.61175
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0388932626417324,
+    [
+     0.7015,
+     0.62,
+     0.564
+    ]
+   ]
+  },
+  "16 of 64x64, 8 rows, lanes x3.5|1|qwen3_8b|16|bf16|analytic": {
+   "speed": [
+    1.6534804152189695,
+    [
+     0.997,
+     0.98775,
+     0.93675
+    ]
+   ],
+   "energy": [
+    0.8969100370429199,
+    [
+     0.83125,
+     0.70725,
+     0.60825
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0391647604824525,
+    [
+     0.698,
+     0.61525,
+     0.562
+    ]
+   ]
+  },
+  "16 of 64x64, 16 rows, lanes x2.5|1|qwen4_35b_a3b|16|int8|accelforge": {
+   "speed": [
+    1.1192434389503438,
+    [
+     0.85425,
+     0.75675,
+     0.64925
+    ]
+   ],
+   "energy": [
+    0.985222680370012,
+    [
+     0.5595,
+     0.5295,
+     0.5075
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0328595093277946,
+    [
+     0.6665,
+     0.59275,
+     0.55425
+    ]
+   ]
+  },
+  "16 of 64x64, 16 rows, lanes x2.5|1|qwen4_35b_a3b|16|int8|analytic": {
+   "speed": [
+    1.1320259062143536,
+    [
+     0.881,
+     0.7815,
+     0.66325
+    ]
+   ],
+   "energy": [
+    0.978486694022177,
+    [
+     0.585,
+     0.5465,
+     0.5165
+    ]
+   ],
+   "energy_same_traffic": [
+    1.031074505622721,
+    [
+     0.65825,
+     0.5895,
+     0.5525
+    ]
+   ]
+  },
+  "16 of 64x64, 16 rows, lanes x2.5|1|qwen4_35b_a3b|1|int8|accelforge": {
+   "speed": [
+    0.861820515124276,
+    [
+     0.898,
+     0.81025,
+     0.68475
+    ]
+   ],
+   "energy": [
+    1.23199025536254,
+    [
+     0.972,
+     0.86025,
+     0.7175
+    ]
+   ],
+   "energy_same_traffic": [
+    1.1454709655916844,
+    [
+     0.9615,
+     0.815,
+     0.67375
+    ]
+   ]
+  },
+  "16 of 64x64, 16 rows, lanes x2.5|1|qwen4_35b_a3b|1|int8|analytic": {
+   "speed": [
+    0.888431362879192,
+    [
+     0.84225,
+     0.75275,
+     0.646
+    ]
+   ],
+   "energy": [
+    1.151475919549262,
+    [
+     0.89625,
+     0.774,
+     0.656
+    ]
+   ],
+   "energy_same_traffic": [
+    1.086686518865429,
+    [
+     0.85475,
+     0.70875,
+     0.6085
+    ]
+   ]
+  },
+  "16 of 64x64, 16 rows, lanes x2.5|1|qwen4_35b_a3b|64|int8|accelforge": {
+   "speed": [
+    1.1983989127078547,
+    [
+     0.96725,
+     0.8765,
+     0.73175
+    ]
+   ],
+   "energy": [
+    0.9599752438633014,
+    [
+     0.6555,
+     0.58625,
+     0.536
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0374891755122053,
+    [
+     0.6905,
+     0.6045,
+     0.5585
+    ]
+   ]
+  },
+  "16 of 64x64, 16 rows, lanes x2.5|1|qwen4_35b_a3b|64|int8|analytic": {
+   "speed": [
+    1.2159531189691952,
+    [
+     0.97325,
+     0.892,
+     0.7435
+    ]
+   ],
+   "energy": [
+    0.9503861201114268,
+    [
+     0.68275,
+     0.601,
+     0.54475
+    ]
+   ],
+   "energy_same_traffic": [
+    1.035184684302016,
+    [
+     0.681,
+     0.59875,
+     0.5565
+    ]
+   ]
+  },
+  "16 of 64x64, 16 rows, lanes x2.5|1|qwen3_8b|16|int8|accelforge": {
+   "speed": [
+    1.5207293041064651,
+    [
+     0.98975,
+     0.974,
+     0.89925
+    ]
+   ],
+   "energy": [
+    0.8717103984746518,
+    [
+     0.8715,
+     0.7695,
+     0.65125
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0166615563349284,
+    [
+     0.58475,
+     0.55125,
+     0.53125
+    ]
+   ]
+  },
+  "16 of 64x64, 16 rows, lanes x2.5|1|qwen3_8b|16|int8|analytic": {
+   "speed": [
+    1.4791824119400236,
+    [
+     0.99625,
+     0.98075,
+     0.89425
+    ]
+   ],
+   "energy": [
+    0.8772401767369338,
+    [
+     0.89725,
+     0.765,
+     0.6415
+    ]
+   ],
+   "energy_same_traffic": [
+    1.014427975639078,
+    [
+     0.58275,
+     0.5475,
+     0.52825
+    ]
+   ]
+  },
+  "16 of 64x64, 16 rows, lanes x2.5|1|qwen4_35b_a3b|16|bf16|accelforge": {
+   "speed": [
+    1.1578992958122256,
+    [
+     0.89275,
+     0.80525,
+     0.68725
+    ]
+   ],
+   "energy": [
+    0.9726111605806466,
+    [
+     0.6035,
+     0.552,
+     0.5215
+    ]
+   ],
+   "energy_same_traffic": [
+    1.024901564911139,
+    [
+     0.63775,
+     0.57725,
+     0.54175
+    ]
+   ]
+  },
+  "16 of 64x64, 16 rows, lanes x2.5|1|qwen4_35b_a3b|16|bf16|analytic": {
+   "speed": [
+    1.1451067486346649,
+    [
+     0.884,
+     0.79075,
+     0.67725
+    ]
+   ],
+   "energy": [
+    0.9759348090141448,
+    [
+     0.59575,
+     0.545,
+     0.5205
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0243038839246728,
+    [
+     0.63325,
+     0.5745,
+     0.54025
+    ]
+   ]
+  },
+  "16 of 64x64, 16 rows, lanes x2.5|1|qwen3_8b|16|bf16|accelforge": {
+   "speed": [
+    1.6780978796432529,
+    [
+     0.99725,
+     0.98975,
+     0.94175
+    ]
+   ],
+   "energy": [
+    0.8696366475538163,
+    [
+     0.8825,
+     0.777,
+     0.64775
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0196328476871548,
+    [
+     0.60675,
+     0.561,
+     0.53975
+    ]
+   ]
+  },
+  "16 of 64x64, 16 rows, lanes x2.5|1|qwen3_8b|16|bf16|analytic": {
+   "speed": [
+    1.6219272293973304,
+    [
+     0.99475,
+     0.9865,
+     0.92825
+    ]
+   ],
+   "energy": [
+    0.8829854021718365,
+    [
+     0.863,
+     0.748,
+     0.63375
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0172799440907156,
+    [
+     0.60275,
+     0.55875,
+     0.535
+    ]
+   ]
+  },
+  "16 of 128x32, 16 rows, lanes x2.5|1|qwen4_35b_a3b|16|int8|accelforge": {
+   "speed": [
+    1.1660840485526878,
+    [
+     0.917,
+     0.82375,
+     0.69325
+    ]
+   ],
+   "energy": [
+    1.0219887741191451,
+    [
+     0.599,
+     0.56375,
+     0.53875
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0873600130446996,
+    [
+     0.87075,
+     0.7165,
+     0.616
+    ]
+   ]
+  },
+  "16 of 128x32, 16 rows, lanes x2.5|1|qwen4_35b_a3b|16|int8|analytic": {
+   "speed": [
+    1.180009358202315,
+    [
+     0.926,
+     0.83425,
+     0.703
+    ]
+   ],
+   "energy": [
+    1.01856357019186,
+    [
+     0.591,
+     0.5615,
+     0.53775
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0892197626573727,
+    [
+     0.87875,
+     0.72,
+     0.619
+    ]
+   ]
+  },
+  "16 of 128x32, 16 rows, lanes x2.5|1|qwen4_35b_a3b|1|int8|accelforge": {
+   "speed": [
+    0.8499240734995174,
+    [
+     0.93375,
+     0.83825,
+     0.71025
+    ]
+   ],
+   "energy": [
+    1.2944530422525298,
+    [
+     0.9905,
+     0.9105,
+     0.76425
+    ]
+   ],
+   "energy_same_traffic": [
+    1.1950458960252688,
+    [
+     0.988,
+     0.888,
+     0.7175
+    ]
+   ]
+  },
+  "16 of 128x32, 16 rows, lanes x2.5|1|qwen4_35b_a3b|1|int8|analytic": {
+   "speed": [
+    0.8777092875599921,
+    [
+     0.89875,
+     0.8045,
+     0.68
+    ]
+   ],
+   "energy": [
+    1.2471906674856401,
+    [
+     0.984,
+     0.88825,
+     0.742
+    ]
+   ],
+   "energy_same_traffic": [
+    1.1698088174694967,
+    [
+     0.97975,
+     0.8555,
+     0.6995
+    ]
+   ]
+  },
+  "16 of 128x32, 16 rows, lanes x2.5|1|qwen4_35b_a3b|64|int8|accelforge": {
+   "speed": [
+    1.2840927965076643,
+    [
+     0.98825,
+     0.93675,
+     0.7975
+    ]
+   ],
+   "energy": [
+    0.9715167823099693,
+    [
+     0.61,
+     0.55175,
+     0.52225
+    ]
+   ],
+   "energy_same_traffic": [
+    1.076825411575431,
+    [
+     0.84275,
+     0.6935,
+     0.60475
+    ]
+   ]
+  },
+  "16 of 128x32, 16 rows, lanes x2.5|1|qwen4_35b_a3b|64|int8|analytic": {
+   "speed": [
+    1.3092651211681956,
+    [
+     0.99175,
+     0.947,
+     0.8105
+    ]
+   ],
+   "energy": [
+    0.953871960989283,
+    [
+     0.6575,
+     0.585,
+     0.541
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0686864468737363,
+    [
+     0.81725,
+     0.67725,
+     0.59725
+    ]
+   ]
+  },
+  "16 of 128x32, 16 rows, lanes x2.5|1|qwen3_8b|16|int8|accelforge": {
+   "speed": [
+    1.4486916346406802,
+    [
+     0.9885,
+     0.9665,
+     0.871
+    ]
+   ],
+   "energy": [
+    0.9483425386776279,
+    [
+     0.66525,
+     0.5925,
+     0.547
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0817576722755402,
+    [
+     0.851,
+     0.70325,
+     0.61725
+    ]
+   ]
+  },
+  "16 of 128x32, 16 rows, lanes x2.5|1|qwen3_8b|16|int8|analytic": {
+   "speed": [
+    1.5410481449946019,
+    [
+     0.99625,
+     0.98325,
+     0.90725
+    ]
+   ],
+   "energy": [
+    0.9288311058380607,
+    [
+     0.74125,
+     0.65025,
+     0.5775
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0816180542754021,
+    [
+     0.84725,
+     0.69875,
+     0.61525
+    ]
+   ]
+  },
+  "16 of 128x32, 16 rows, lanes x2.5|1|qwen4_35b_a3b|16|bf16|accelforge": {
+   "speed": [
+    1.129760363779653,
+    [
+     0.855,
+     0.7565,
+     0.651
+    ]
+   ],
+   "energy": [
+    1.1056395404198387,
+    [
+     0.8735,
+     0.737,
+     0.63225
+    ]
+   ],
+   "energy_same_traffic": [
+    1.1511492205649165,
+    [
+     0.974,
+     0.83725,
+     0.68825
+    ]
+   ]
+  },
+  "16 of 128x32, 16 rows, lanes x2.5|1|qwen4_35b_a3b|16|bf16|analytic": {
+   "speed": [
+    1.1418761278332425,
+    [
+     0.88025,
+     0.78,
+     0.664
+    ]
+   ],
+   "energy": [
+    1.0962259728571733,
+    [
+     0.854,
+     0.723,
+     0.6235
+    ]
+   ],
+   "energy_same_traffic": [
+    1.14531375726425,
+    [
+     0.97,
+     0.82675,
+     0.683
+    ]
+   ]
+  },
+  "16 of 128x32, 16 rows, lanes x2.5|1|qwen3_8b|16|bf16|accelforge": {
+   "speed": [
+    1.4353536582025526,
+    [
+     0.9955,
+     0.96975,
+     0.8565
+    ]
+   ],
+   "energy": [
+    1.0201937713458913,
+    [
+     0.6315,
+     0.5835,
+     0.55275
+    ]
+   ],
+   "energy_same_traffic": [
+    1.1340551161478576,
+    [
+     0.9445,
+     0.8075,
+     0.6715
+    ]
+   ]
+  },
+  "16 of 128x32, 16 rows, lanes x2.5|1|qwen3_8b|16|bf16|analytic": {
+   "speed": [
+    1.611568322183566,
+    [
+     0.99475,
+     0.98625,
+     0.9255
+    ]
+   ],
+   "energy": [
+    0.9767155945363112,
+    [
+     0.556,
+     0.5215,
+     0.50775
+    ]
+   ],
+   "energy_same_traffic": [
+    1.1114843580248668,
+    [
+     0.9045,
+     0.76225,
+     0.645
+    ]
+   ]
+  },
+  "8 of 128x64, 16 rows, lanes x3|1|qwen4_35b_a3b|16|int8|accelforge": {
+   "speed": [
+    1.2183415516091773,
+    [
+     0.991,
+     0.91025,
+     0.75025
+    ]
+   ],
+   "energy": [
+    1.0210046178755345,
+    [
+     0.60375,
+     0.5615,
+     0.53625
+    ]
+   ],
+   "energy_same_traffic": [
+    1.1044442209355074,
+    [
+     0.90775,
+     0.75825,
+     0.64225
+    ]
+   ]
+  },
+  "8 of 128x64, 16 rows, lanes x3|1|qwen4_35b_a3b|16|int8|analytic": {
+   "speed": [
+    1.2357100305307578,
+    [
+     0.993,
+     0.92125,
+     0.762
+    ]
+   ],
+   "energy": [
+    1.0159186492933547,
+    [
+     0.58875,
+     0.557,
+     0.53325
+    ]
+   ],
+   "energy_same_traffic": [
+    1.105528788853438,
+    [
+     0.91075,
+     0.76225,
+     0.6435
+    ]
+   ]
+  },
+  "8 of 128x64, 16 rows, lanes x3|1|qwen4_35b_a3b|1|int8|accelforge": {
+   "speed": [
+    0.9867788523041365,
+    [
+     0.5355,
+     0.51575,
+     0.50725
+    ]
+   ],
+   "energy": [
+    1.1978607929795286,
+    [
+     0.97525,
+     0.841,
+     0.6955
+    ]
+   ],
+   "energy_same_traffic": [
+    1.1903475879874679,
+    [
+     0.99025,
+     0.87175,
+     0.717
+    ]
+   ]
+  },
+  "8 of 128x64, 16 rows, lanes x3|1|qwen4_35b_a3b|1|int8|analytic": {
+   "speed": [
+    0.9886369674813429,
+    [
+     0.60375,
+     0.5535,
+     0.5295
+    ]
+   ],
+   "energy": [
+    1.2091242658991181,
+    [
+     0.988,
+     0.867,
+     0.7135
+    ]
+   ],
+   "energy_same_traffic": [
+    1.2025621128136523,
+    [
+     0.99525,
+     0.8895,
+     0.73275
+    ]
+   ]
+  },
+  "8 of 128x64, 16 rows, lanes x3|1|qwen4_35b_a3b|64|int8|accelforge": {
+   "speed": [
+    1.3308296675878437,
+    [
+     0.99925,
+     0.96775,
+     0.83875
+    ]
+   ],
+   "energy": [
+    0.9517087129249863,
+    [
+     0.71525,
+     0.60825,
+     0.54925
+    ]
+   ],
+   "energy_same_traffic": [
+    1.071585456999933,
+    [
+     0.821,
+     0.6905,
+     0.60275
+    ]
+   ]
+  },
+  "8 of 128x64, 16 rows, lanes x3|1|qwen4_35b_a3b|64|int8|analytic": {
+   "speed": [
+    1.3610972522950124,
+    [
+     0.99925,
+     0.97425,
+     0.84975
+    ]
+   ],
+   "energy": [
+    0.948549366213042,
+    [
+     0.70775,
+     0.6055,
+     0.54825
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0791638421366763,
+    [
+     0.84575,
+     0.70725,
+     0.61425
+    ]
+   ]
+  },
+  "8 of 128x64, 16 rows, lanes x3|1|qwen3_8b|16|int8|accelforge": {
+   "speed": [
+    1.514995565247349,
+    [
+     0.999,
+     0.98725,
+     0.90175
+    ]
+   ],
+   "energy": [
+    0.9397067075693539,
+    [
+     0.699,
+     0.6155,
+     0.55275
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0884986056662986,
+    [
+     0.867,
+     0.72525,
+     0.62725
+    ]
+   ]
+  },
+  "8 of 128x64, 16 rows, lanes x3|1|qwen3_8b|16|int8|analytic": {
+   "speed": [
+    1.565605147078761,
+    [
+     0.99925,
+     0.99025,
+     0.924
+    ]
+   ],
+   "energy": [
+    0.9221014599200397,
+    [
+     0.77675,
+     0.66325,
+     0.581
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0808541651479524,
+    [
+     0.8405,
+     0.71075,
+     0.61525
+    ]
+   ]
+  },
+  "8 of 128x64, 16 rows, lanes x3|1|qwen4_35b_a3b|16|bf16|accelforge": {
+   "speed": [
+    1.1637227691207788,
+    [
+     0.9755,
+     0.84675,
+     0.69675
+    ]
+   ],
+   "energy": [
+    1.0832708619497962,
+    [
+     0.84175,
+     0.69925,
+     0.6095
+    ]
+   ],
+   "energy_same_traffic": [
+    1.139663414924821,
+    [
+     0.9615,
+     0.8225,
+     0.67675
+    ]
+   ]
+  },
+  "8 of 128x64, 16 rows, lanes x3|1|qwen4_35b_a3b|16|bf16|analytic": {
+   "speed": [
+    1.1691390954060483,
+    [
+     0.9775,
+     0.85425,
+     0.70175
+    ]
+   ],
+   "energy": [
+    1.081123996850827,
+    [
+     0.8375,
+     0.69575,
+     0.608
+    ]
+   ],
+   "energy_same_traffic": [
+    1.1388956896934221,
+    [
+     0.96075,
+     0.82125,
+     0.6765
+    ]
+   ]
+  },
+  "8 of 128x64, 16 rows, lanes x3|1|qwen3_8b|16|bf16|accelforge": {
+   "speed": [
+    1.4761337850119738,
+    [
+     0.99925,
+     0.984,
+     0.88375
+    ]
+   ],
+   "energy": [
+    0.985396143108433,
+    [
+     0.48275,
+     0.48875,
+     0.4875
+    ]
+   ],
+   "energy_same_traffic": [
+    1.10797716140059,
+    [
+     0.90075,
+     0.76675,
+     0.6485
+    ]
+   ]
+  },
+  "8 of 128x64, 16 rows, lanes x3|1|qwen3_8b|16|bf16|analytic": {
+   "speed": [
+    1.6288470806091369,
+    [
+     0.998,
+     0.991,
+     0.9345
+    ]
+   ],
+   "energy": [
+    0.9403729257372718,
+    [
+     0.6915,
+     0.614,
+     0.5505
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0786485652455746,
+    [
+     0.8305,
+     0.71075,
+     0.613
+    ]
+   ]
+  },
+  "8 of 128x64, 16 rows, lanes x2|1|qwen4_35b_a3b|16|int8|accelforge": {
+   "speed": [
+    1.1473025289775272,
+    [
+     0.9565,
+     0.83125,
+     0.68725
+    ]
+   ],
+   "energy": [
+    1.02868131797433,
+    [
+     0.63425,
+     0.57725,
+     0.5435
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0867363234044431,
+    [
+     0.86725,
+     0.72575,
+     0.61925
+    ]
+   ]
+  },
+  "8 of 128x64, 16 rows, lanes x2|1|qwen4_35b_a3b|16|int8|analytic": {
+   "speed": [
+    1.163435058846914,
+    [
+     0.96375,
+     0.844,
+     0.697
+    ]
+   ],
+   "energy": [
+    1.0236422479253937,
+    [
+     0.62075,
+     0.5705,
+     0.54125
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0877328290246853,
+    [
+     0.87225,
+     0.72825,
+     0.62225
+    ]
+   ]
+  },
+  "8 of 128x64, 16 rows, lanes x2|1|qwen4_35b_a3b|1|int8|accelforge": {
+   "speed": [
+    0.9733299569453149,
+    [
+     0.6,
+     0.5545,
+     0.526
+    ]
+   ],
+   "energy": [
+    1.1814476135311336,
+    [
+     0.96125,
+     0.82175,
+     0.681
+    ]
+   ],
+   "energy_same_traffic": [
+    1.1663915954704274,
+    [
+     0.9755,
+     0.8445,
+     0.697
+    ]
+   ]
+  },
+  "8 of 128x64, 16 rows, lanes x2|1|qwen4_35b_a3b|1|int8|analytic": {
+   "speed": [
+    0.9751086539851858,
+    [
+     0.66725,
+     0.58725,
+     0.54625
+    ]
+   ],
+   "energy": [
+    1.1925461687739265,
+    [
+     0.9805,
+     0.85125,
+     0.69875
+    ]
+   ],
+   "energy_same_traffic": [
+    1.1782664283909559,
+    [
+     0.986,
+     0.863,
+     0.71
+    ]
+   ]
+  },
+  "8 of 128x64, 16 rows, lanes x2|1|qwen4_35b_a3b|64|int8|accelforge": {
+   "speed": [
+    1.216684191340375,
+    [
+     0.9845,
+     0.90425,
+     0.75225
+    ]
+   ],
+   "energy": [
+    0.9702743644083122,
+    [
+     0.64125,
+     0.572,
+     0.52975
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0534600750940037,
+    [
+     0.756,
+     0.6475,
+     0.57975
+    ]
+   ]
+  },
+  "8 of 128x64, 16 rows, lanes x2|1|qwen4_35b_a3b|64|int8|analytic": {
+   "speed": [
+    1.243839053263726,
+    [
+     0.987,
+     0.91425,
+     0.766
+    ]
+   ],
+   "energy": [
+    0.9672396828369313,
+    [
+     0.63025,
+     0.56525,
+     0.5285
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0607240461953111,
+    [
+     0.78425,
+     0.66925,
+     0.588
+    ]
+   ]
+  },
+  "8 of 128x64, 16 rows, lanes x2|1|qwen3_8b|16|int8|accelforge": {
+   "speed": [
+    1.5080357191721863,
+    [
+     0.99875,
+     0.9865,
+     0.8985
+    ]
+   ],
+   "energy": [
+    0.9317168944911196,
+    [
+     0.724,
+     0.63075,
+     0.5645
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0758815117685316,
+    [
+     0.832,
+     0.70475,
+     0.61225
+    ]
+   ]
+  },
+  "8 of 128x64, 16 rows, lanes x2|1|qwen3_8b|16|int8|analytic": {
+   "speed": [
+    1.499970513355791,
+    [
+     0.99675,
+     0.98475,
+     0.9025
+    ]
+   ],
+   "energy": [
+    0.9237263293790682,
+    [
+     0.77325,
+     0.658,
+     0.5785
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0661690195684121,
+    [
+     0.7975,
+     0.6825,
+     0.59575
+    ]
+   ]
+  },
+  "8 of 128x64, 16 rows, lanes x2|1|qwen4_35b_a3b|16|bf16|accelforge": {
+   "speed": [
+    1.1283478773070368,
+    [
+     0.94475,
+     0.79025,
+     0.65875
+    ]
+   ],
+   "energy": [
+    1.0814285825734713,
+    [
+     0.83975,
+     0.6985,
+     0.609
+    ]
+   ],
+   "energy_same_traffic": [
+    1.1258601911924642,
+    [
+     0.944,
+     0.8,
+     0.66575
+    ]
+   ]
+  },
+  "8 of 128x64, 16 rows, lanes x2|1|qwen4_35b_a3b|16|bf16|analytic": {
+   "speed": [
+    1.1329265599615987,
+    [
+     0.951,
+     0.79775,
+     0.663
+    ]
+   ],
+   "energy": [
+    1.0794727073714818,
+    [
+     0.835,
+     0.69475,
+     0.607
+    ]
+   ],
+   "energy_same_traffic": [
+    1.1251290130137583,
+    [
+     0.94325,
+     0.799,
+     0.665
+    ]
+   ]
+  },
+  "8 of 128x64, 16 rows, lanes x2|1|qwen3_8b|16|bf16|accelforge": {
+   "speed": [
+    1.4734790411444498,
+    [
+     0.99925,
+     0.9835,
+     0.883
+    ]
+   ],
+   "energy": [
+    0.9776647173706898,
+    [
+     0.521,
+     0.50875,
+     0.49475
+    ]
+   ],
+   "energy_same_traffic": [
+    1.097121075333408,
+    [
+     0.87675,
+     0.74925,
+     0.63625
+    ]
+   ]
+  },
+  "8 of 128x64, 16 rows, lanes x2|1|qwen3_8b|16|bf16|analytic": {
+   "speed": [
+    1.584495023934807,
+    [
+     0.99675,
+     0.98775,
+     0.91875
+    ]
+   ],
+   "energy": [
+    0.9385386967669332,
+    [
+     0.70175,
+     0.61775,
+     0.55175
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0672723386234984,
+    [
+     0.79725,
+     0.688,
+     0.599
+    ]
+   ]
+  },
+  "11 of 128x64, 8 rows, lanes x1.5|1|qwen4_35b_a3b|16|int8|accelforge": {
+   "speed": [
+    0.9449221168750958,
+    [
+     0.78975,
+     0.7115,
+     0.62675
+    ]
+   ],
+   "energy": [
+    1.3084585523981904,
+    [
+     0.997,
+     0.949,
+     0.79925
+    ]
+   ],
+   "energy_same_traffic": [
+    1.2759093273941924,
+    [
+     0.9985,
+     0.95675,
+     0.798
+    ]
+   ]
+  },
+  "11 of 128x64, 8 rows, lanes x1.5|1|qwen4_35b_a3b|16|int8|analytic": {
+   "speed": [
+    0.9576890962443747,
+    [
+     0.758,
+     0.68225,
+     0.6115
+    ]
+   ],
+   "energy": [
+    1.2563067936203447,
+    [
+     0.99375,
+     0.918,
+     0.77075
+    ]
+   ],
+   "energy_same_traffic": [
+    1.232278361592044,
+    [
+     0.99575,
+     0.932,
+     0.7605
+    ]
+   ]
+  },
+  "11 of 128x64, 8 rows, lanes x1.5|1|qwen4_35b_a3b|1|int8|accelforge": {
+   "speed": [
+    0.8051027710720684,
+    [
+     0.97725,
+     0.919,
+     0.78375
+    ]
+   ],
+   "energy": [
+    1.5748843933798882,
+    [
+     1.0,
+     0.99325,
+     0.90025
+    ]
+   ],
+   "energy_same_traffic": [
+    1.4136697700736673,
+    [
+     1.0,
+     0.98875,
+     0.88275
+    ]
+   ]
+  },
+  "11 of 128x64, 8 rows, lanes x1.5|1|qwen4_35b_a3b|1|int8|analytic": {
+   "speed": [
+    0.8427583656135808,
+    [
+     0.95225,
+     0.87725,
+     0.749
+    ]
+   ],
+   "energy": [
+    1.5264161491257147,
+    [
+     0.99975,
+     0.9895,
+     0.8905
+    ]
+   ],
+   "energy_same_traffic": [
+    1.4022058287843224,
+    [
+     1.0,
+     0.988,
+     0.87975
+    ]
+   ]
+  },
+  "11 of 128x64, 8 rows, lanes x1.5|1|qwen4_35b_a3b|64|int8|accelforge": {
+   "speed": [
+    0.8295575681693969,
+    [
+     0.97,
+     0.8895,
+     0.75275
+    ]
+   ],
+   "energy": [
+    1.4182869995968286,
+    [
+     0.9995,
+     0.97225,
+     0.83875
+    ]
+   ],
+   "energy_same_traffic": [
+    1.296942341448596,
+    [
+     0.99825,
+     0.9605,
+     0.8075
+    ]
+   ]
+  },
+  "11 of 128x64, 8 rows, lanes x1.5|1|qwen4_35b_a3b|64|int8|analytic": {
+   "speed": [
+    0.9556346778568424,
+    [
+     0.72925,
+     0.6565,
+     0.59
+    ]
+   ],
+   "energy": [
+    1.1918504553640408,
+    [
+     0.96225,
+     0.852,
+     0.70775
+    ]
+   ],
+   "energy_same_traffic": [
+    1.1666910262008456,
+    [
+     0.98025,
+     0.8535,
+     0.69525
+    ]
+   ]
+  },
+  "11 of 128x64, 8 rows, lanes x1.5|1|qwen3_8b|16|int8|accelforge": {
+   "speed": [
+    1.037451166382969,
+    [
+     0.78675,
+     0.672,
+     0.591
+    ]
+   ],
+   "energy": [
+    1.226787639727813,
+    [
+     0.98025,
+     0.8555,
+     0.701
+    ]
+   ],
+   "energy_same_traffic": [
+    1.2423318323955916,
+    [
+     0.9935,
+     0.91725,
+     0.75
+    ]
+   ]
+  },
+  "11 of 128x64, 8 rows, lanes x1.5|1|qwen3_8b|16|int8|analytic": {
+   "speed": [
+    1.092417462614193,
+    [
+     0.776,
+     0.66525,
+     0.58875
+    ]
+   ],
+   "energy": [
+    1.0901813909725508,
+    [
+     0.87,
+     0.72175,
+     0.62025
+    ]
+   ],
+   "energy_same_traffic": [
+    1.1255922681933195,
+    [
+     0.942,
+     0.79325,
+     0.6575
+    ]
+   ]
+  },
+  "11 of 128x64, 8 rows, lanes x1.5|1|qwen4_35b_a3b|16|bf16|accelforge": {
+   "speed": [
+    0.9870823591206073,
+    [
+     0.7235,
+     0.6605,
+     0.59125
+    ]
+   ],
+   "energy": [
+    1.3126197724716044,
+    [
+     0.99875,
+     0.959,
+     0.82075
+    ]
+   ],
+   "energy_same_traffic": [
+    1.3062063869229092,
+    [
+     0.99875,
+     0.97075,
+     0.82425
+    ]
+   ]
+  },
+  "11 of 128x64, 8 rows, lanes x1.5|1|qwen4_35b_a3b|16|bf16|analytic": {
+   "speed": [
+    1.0105662914189857,
+    [
+     0.342,
+     0.3875,
+     0.4315
+    ]
+   ],
+   "energy": [
+    1.2577642793144976,
+    [
+     0.99625,
+     0.938,
+     0.78775
+    ]
+   ],
+   "energy_same_traffic": [
+    1.2619596900855412,
+    [
+     0.9985,
+     0.95475,
+     0.793
+    ]
+   ]
+  },
+  "11 of 128x64, 8 rows, lanes x1.5|1|qwen3_8b|16|bf16|accelforge": {
+   "speed": [
+    1.4124063149717239,
+    [
+     0.99675,
+     0.97425,
+     0.85925
+    ]
+   ],
+   "energy": [
+    1.069490584839784,
+    [
+     0.792,
+     0.67375,
+     0.60325
+    ]
+   ],
+   "energy_same_traffic": [
+    1.1807483939397192,
+    [
+     0.9795,
+     0.87175,
+     0.71725
+    ]
+   ]
+  },
+  "11 of 128x64, 8 rows, lanes x1.5|1|qwen3_8b|16|bf16|analytic": {
+   "speed": [
+    1.2415486137879146,
+    [
+     0.94775,
+     0.86625,
+     0.72625
+    ]
+   ],
+   "energy": [
+    1.023662243252054,
+    [
+     0.65425,
+     0.59325,
+     0.553
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0897806190079211,
+    [
+     0.861,
+     0.72325,
+     0.622
+    ]
+   ]
+  },
+  "20 of 64x64, old ports and lanes|1|qwen4_35b_a3b|16|int8|accelforge": {
+   "speed": [
+    0.7039063815571043,
+    [
+     0.99775,
+     0.9775,
+     0.8705
+    ]
+   ],
+   "energy": [
+    1.282147246923704,
+    [
+     0.987,
+     0.9015,
+     0.7555
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0828031926445132,
+    [
+     0.84175,
+     0.69775,
+     0.604
+    ]
+   ]
+  },
+  "20 of 64x64, old ports and lanes|1|qwen4_35b_a3b|16|int8|analytic": {
+   "speed": [
+    0.7111996263456613,
+    [
+     0.9955,
+     0.97575,
+     0.86475
+    ]
+   ],
+   "energy": [
+    1.251441929035145,
+    [
+     0.97775,
+     0.88025,
+     0.73475
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0612423119055534,
+    [
+     0.77175,
+     0.64625,
+     0.57725
+    ]
+   ]
+  },
+  "20 of 64x64, old ports and lanes|1|qwen4_35b_a3b|1|int8|accelforge": {
+   "speed": [
+    0.7070559536261432,
+    [
+     0.99925,
+     0.982,
+     0.8825
+    ]
+   ],
+   "energy": [
+    1.4709312776351557,
+    [
+     0.99975,
+     0.98225,
+     0.85825
+    ]
+   ],
+   "energy_same_traffic": [
+    1.2307205199552285,
+    [
+     0.995,
+     0.92225,
+     0.75325
+    ]
+   ]
+  },
+  "20 of 64x64, old ports and lanes|1|qwen4_35b_a3b|1|int8|analytic": {
+   "speed": [
+    0.7729488917029266,
+    [
+     0.98325,
+     0.934,
+     0.8135
+    ]
+   ],
+   "energy": [
+    1.3321857795666816,
+    [
+     0.994,
+     0.93,
+     0.78625
+    ]
+   ],
+   "energy_same_traffic": [
+    1.1691362960256892,
+    [
+     0.97675,
+     0.8535,
+     0.696
+    ]
+   ]
+  },
+  "20 of 64x64, old ports and lanes|1|qwen4_35b_a3b|64|int8|accelforge": {
+   "speed": [
+    0.6527589234534663,
+    [
+     0.99925,
+     0.99075,
+     0.916
+    ]
+   ],
+   "energy": [
+    1.2992442031444216,
+    [
+     0.9865,
+     0.907,
+     0.75975
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0458876637323749,
+    [
+     0.7075,
+     0.61175,
+     0.5575
+    ]
+   ]
+  },
+  "20 of 64x64, old ports and lanes|1|qwen4_35b_a3b|64|int8|analytic": {
+   "speed": [
+    0.6639029080252875,
+    [
+     0.99925,
+     0.9895,
+     0.91225
+    ]
+   ],
+   "energy": [
+    1.2899682122229634,
+    [
+     0.98675,
+     0.903,
+     0.756
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0443779854949946,
+    [
+     0.7065,
+     0.61025,
+     0.55675
+    ]
+   ]
+  },
+  "20 of 64x64, old ports and lanes|1|qwen3_8b|16|int8|accelforge": {
+   "speed": [
+    0.7229474599231246,
+    [
+     0.99075,
+     0.95425,
+     0.83575
+    ]
+   ],
+   "energy": [
+    1.2019754136011114,
+    [
+     0.93225,
+     0.81325,
+     0.679
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0405820018389205,
+    [
+     0.6615,
+     0.58925,
+     0.5455
+    ]
+   ]
+  },
+  "20 of 64x64, old ports and lanes|1|qwen3_8b|16|int8|analytic": {
+   "speed": [
+    0.670877815974531,
+    [
+     1.0,
+     0.99575,
+     0.91225
+    ]
+   ],
+   "energy": [
+    1.2106035560572412,
+    [
+     0.9765,
+     0.86,
+     0.7065
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0086626654637574,
+    [
+     0.53825,
+     0.5205,
+     0.5125
+    ]
+   ]
+  },
+  "20 of 64x64, old ports and lanes|1|qwen4_35b_a3b|16|bf16|accelforge": {
+   "speed": [
+    0.9120370439322446,
+    [
+     0.78925,
+     0.7115,
+     0.62075
+    ]
+   ],
+   "energy": [
+    1.1176115592519256,
+    [
+     0.8665,
+     0.74125,
+     0.6325
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0785826428097918,
+    [
+     0.83475,
+     0.69,
+     0.601
+    ]
+   ]
+  },
+  "20 of 64x64, old ports and lanes|1|qwen4_35b_a3b|16|bf16|analytic": {
+   "speed": [
+    0.8418096920521256,
+    [
+     0.935,
+     0.8485,
+     0.72375
+    ]
+   ],
+   "energy": [
+    1.132598928926871,
+    [
+     0.89,
+     0.76225,
+     0.646
+    ]
+   ],
+   "energy_same_traffic": [
+    1.058277924121009,
+    [
+     0.768,
+     0.64875,
+     0.5805
+    ]
+   ]
+  },
+  "20 of 64x64, old ports and lanes|1|qwen3_8b|16|bf16|accelforge": {
+   "speed": [
+    1.1045515330861027,
+    [
+     0.7905,
+     0.7115,
+     0.62375
+    ]
+   ],
+   "energy": [
+    0.999901901996187,
+    [
+     0.5005,
+     0.49875,
+     0.493
+    ]
+   ],
+   "energy_same_traffic": [
+    1.032630732649584,
+    [
+     0.649,
+     0.5895,
+     0.54575
+    ]
+   ]
+  },
+  "20 of 64x64, old ports and lanes|1|qwen3_8b|16|bf16|analytic": {
+   "speed": [
+    0.8320656851352033,
+    [
+     0.95125,
+     0.8725,
+     0.75
+    ]
+   ],
+   "energy": [
+    1.0631830848546495,
+    [
+     0.73825,
+     0.65275,
+     0.586
+    ]
+   ],
+   "energy_same_traffic": [
+    0.9963338697218641,
+    [
+     0.5045,
+     0.502,
+     0.5005
+    ]
+   ]
+  }
+ }
+}

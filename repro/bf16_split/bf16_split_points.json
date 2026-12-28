@@ -1,0 +1,1151 @@
+[
+ {
+  "design": "A",
+  "format": "INT8 weights",
+  "model": "qwen4_35b_a3b",
+  "users": 16,
+  "period_ns": "engine's",
+  "formats": "int8 weights, int8 activations, bf16 cache, int8 products",
+  "tokens_per_s": 305.6,
+  "mj_a_token": 186.8,
+  "ms_by_limit": {
+   "compute:mxu": 23.08,
+   "memory:local": 18.79,
+   "compute:vpu": 10.46,
+   "link:logic_controller_to_bank": 0.01
+  },
+  "slowest_ms": {
+   "experts.gate_up.rest": 9.97,
+   "attention": 6.18,
+   "state_fused": 6.12,
+   "experts.down.rest": 5.0,
+   "experts.gate_up": 3.43,
+   "lm_head": 2.99,
+   "in_proj_qkv": 2.96,
+   "experts.down": 1.73
+  }
+ },
+ {
+  "design": "A + ports",
+  "format": "INT8 weights",
+  "model": "qwen4_35b_a3b",
+  "users": 16,
+  "period_ns": "engine's",
+  "formats": "int8 weights, int8 activations, bf16 cache, int8 products",
+  "tokens_per_s": 365.6,
+  "mj_a_token": 170.0,
+  "ms_by_limit": {
+   "compute:mxu": 29.38,
+   "compute:vpu": 10.46,
+   "memory:local": 3.91,
+   "link:logic_controller_to_bank": 0.01
+  },
+  "slowest_ms": {
+   "experts.gate_up.rest": 9.97,
+   "state_fused": 6.12,
+   "experts.down.rest": 5.0,
+   "attention": 3.57,
+   "experts.gate_up": 3.43,
+   "experts.down": 1.73,
+   "in_proj_qkv": 1.5,
+   "lm_head": 1.5
+  }
+ },
+ {
+  "design": "A, 2 MiB shared",
+  "format": "INT8 weights",
+  "model": "qwen4_35b_a3b",
+  "users": 16,
+  "period_ns": "engine's",
+  "formats": "int8 weights, int8 activations, bf16 cache, int8 products",
+  "tokens_per_s": 305.7,
+  "mj_a_token": 183.3,
+  "ms_by_limit": {
+   "compute:mxu": 23.08,
+   "memory:local": 18.79,
+   "compute:vpu": 10.45,
+   "link:logic_controller_to_bank": 0.01,
+   "memory:sram": 0.0
+  },
+  "slowest_ms": {
+   "experts.gate_up.rest": 9.97,
+   "attention": 6.18,
+   "state_fused": 6.12,
+   "experts.down.rest": 5.0,
+   "experts.gate_up": 3.43,
+   "lm_head": 2.99,
+   "in_proj_qkv": 2.96,
+   "experts.down": 1.73
+  }
+ },
+ {
+  "design": "A, loader, 2 MiB shared",
+  "format": "INT8 weights",
+  "model": "qwen4_35b_a3b",
+  "users": 16,
+  "period_ns": "engine's",
+  "formats": "int8 weights, int8 activations, bf16 cache, int8 products",
+  "tokens_per_s": 336.1,
+  "mj_a_token": 164.7,
+  "ms_by_limit": {
+   "memory:local": 18.79,
+   "link:logic_controller_to_bank": 15.47,
+   "compute:vpu": 10.45,
+   "compute:mxu": 2.88,
+   "memory:sram": 0.0
+  },
+  "slowest_ms": {
+   "experts.gate_up.rest": 7.67,
+   "attention": 6.18,
+   "state_fused": 6.12,
+   "experts.down.rest": 3.84,
+   "lm_head": 2.99,
+   "in_proj_qkv": 2.96,
+   "experts.gate_up": 2.63,
+   "in_proj_z": 1.48
+  }
+ },
+ {
+  "design": "A, lanes, 2 MiB shared",
+  "format": "INT8 weights",
+  "model": "qwen4_35b_a3b",
+  "users": 16,
+  "period_ns": "engine's",
+  "formats": "int8 weights, int8 activations, bf16 cache, int8 products",
+  "tokens_per_s": 348.7,
+  "mj_a_token": 176.8,
+  "ms_by_limit": {
+   "compute:mxu": 23.05,
+   "memory:local": 18.17,
+   "compute:vpu": 4.66,
+   "link:logic_controller_to_bank": 0.01,
+   "memory:sram": 0.0
+  },
+  "slowest_ms": {
+   "experts.gate_up.rest": 9.97,
+   "attention": 5.61,
+   "experts.down.rest": 5.0,
+   "experts.gate_up": 3.43,
+   "lm_head": 2.99,
+   "in_proj_qkv": 2.96,
+   "state_fused": 2.46,
+   "experts.down": 1.73
+  }
+ },
+ {
+  "design": "D without its lanes",
+  "format": "INT8 weights",
+  "model": "qwen4_35b_a3b",
+  "users": 16,
+  "period_ns": "engine's",
+  "formats": "int8 weights, int8 activations, bf16 cache, int8 products",
+  "tokens_per_s": 410.1,
+  "mj_a_token": 148.5,
+  "ms_by_limit": {
+   "link:logic_controller_to_bank": 15.47,
+   "compute:vpu": 10.45,
+   "compute:mxu": 9.18,
+   "memory:local": 3.91,
+   "memory:sram": 0.0
+  },
+  "slowest_ms": {
+   "experts.gate_up.rest": 7.67,
+   "state_fused": 6.12,
+   "experts.down.rest": 3.84,
+   "attention": 3.57,
+   "experts.gate_up": 2.63,
+   "in_proj_qkv": 1.5,
+   "lm_head": 1.5,
+   "experts.down": 1.32
+  }
+ },
+ {
+  "design": "D without its loader",
+  "format": "INT8 weights",
+  "model": "qwen4_35b_a3b",
+  "users": 16,
+  "period_ns": "engine's",
+  "formats": "int8 weights, int8 activations, bf16 cache, int8 products",
+  "tokens_per_s": 428.9,
+  "mj_a_token": 159.7,
+  "ms_by_limit": {
+   "compute:mxu": 29.33,
+   "compute:vpu": 4.66,
+   "memory:local": 3.3,
+   "link:logic_controller_to_bank": 0.01,
+   "memory:sram": 0.0
+  },
+  "slowest_ms": {
+   "experts.gate_up.rest": 9.97,
+   "experts.down.rest": 5.0,
+   "experts.gate_up": 3.43,
+   "attention": 2.99,
+   "state_fused": 2.46,
+   "experts.down": 1.73,
+   "in_proj_qkv": 1.5,
+   "lm_head": 1.5
+  }
+ },
+ {
+  "design": "D without its ports",
+  "format": "INT8 weights",
+  "model": "qwen4_35b_a3b",
+  "users": 16,
+  "period_ns": "engine's",
+  "formats": "int8 weights, int8 activations, bf16 cache, int8 products",
+  "tokens_per_s": 388.8,
+  "mj_a_token": 157.8,
+  "ms_by_limit": {
+   "memory:local": 18.17,
+   "link:logic_controller_to_bank": 15.47,
+   "compute:vpu": 4.66,
+   "compute:mxu": 2.84,
+   "memory:sram": 0.0
+  },
+  "slowest_ms": {
+   "experts.gate_up.rest": 7.67,
+   "attention": 5.61,
+   "experts.down.rest": 3.84,
+   "lm_head": 2.99,
+   "in_proj_qkv": 2.96,
+   "experts.gate_up": 2.63,
+   "state_fused": 2.46,
+   "in_proj_z": 1.48
+  }
+ },
+ {
+  "design": "D",
+  "format": "INT8 weights",
+  "model": "qwen4_35b_a3b",
+  "users": 16,
+  "period_ns": "engine's",
+  "formats": "int8 weights, int8 activations, bf16 cache, int8 products",
+  "tokens_per_s": 491.3,
+  "mj_a_token": 140.7,
+  "ms_by_limit": {
+   "link:logic_controller_to_bank": 15.47,
+   "compute:mxu": 9.13,
+   "compute:vpu": 4.66,
+   "memory:local": 3.3,
+   "memory:sram": 0.0
+  },
+  "slowest_ms": {
+   "experts.gate_up.rest": 7.67,
+   "experts.down.rest": 3.84,
+   "attention": 2.99,
+   "experts.gate_up": 2.63,
+   "state_fused": 2.46,
+   "in_proj_qkv": 1.5,
+   "lm_head": 1.5,
+   "experts.down": 1.32
+  }
+ },
+ {
+  "design": "A",
+  "format": "BF16",
+  "model": "qwen4_35b_a3b",
+  "users": 16,
+  "period_ns": "engine's",
+  "formats": "bf16",
+  "tokens_per_s": 213.7,
+  "mj_a_token": 337.0,
+  "ms_by_limit": {
+   "compute:mxu": 58.16,
+   "compute:vpu": 9.57,
+   "memory:local": 7.12,
+   "link:logic_controller_to_bank": 0.02,
+   "memory:sram": 0.0
+  },
+  "slowest_ms": {
+   "experts.gate_up.rest": 20.13,
+   "experts.down.rest": 10.09,
+   "experts.gate_up": 6.92,
+   "attention": 6.34,
+   "state_fused": 6.09,
+   "experts.down": 3.49,
+   "lm_head": 3.11,
+   "in_proj_qkv": 3.0
+  }
+ },
+ {
+  "design": "A + ports",
+  "format": "BF16",
+  "model": "qwen4_35b_a3b",
+  "users": 16,
+  "period_ns": "engine's",
+  "formats": "bf16",
+  "tokens_per_s": 222.8,
+  "mj_a_token": 329.8,
+  "ms_by_limit": {
+   "compute:mxu": 58.56,
+   "compute:vpu": 9.57,
+   "memory:local": 3.66,
+   "link:logic_controller_to_bank": 0.02,
+   "memory:sram": 0.0
+  },
+  "slowest_ms": {
+   "experts.gate_up.rest": 20.13,
+   "experts.down.rest": 10.09,
+   "experts.gate_up": 6.92,
+   "state_fused": 6.09,
+   "attention": 3.66,
+   "experts.down": 3.49,
+   "in_proj_qkv": 3.0,
+   "lm_head": 2.99
+  }
+ },
+ {
+  "design": "A, 2 MiB shared",
+  "format": "BF16",
+  "model": "qwen4_35b_a3b",
+  "users": 16,
+  "period_ns": "engine's",
+  "formats": "bf16",
+  "tokens_per_s": 213.0,
+  "mj_a_token": 335.5,
+  "ms_by_limit": {
+   "compute:mxu": 58.4,
+   "compute:vpu": 9.58,
+   "memory:local": 7.12,
+   "link:logic_controller_to_bank": 0.03
+  },
+  "slowest_ms": {
+   "experts.gate_up.rest": 20.13,
+   "experts.down.rest": 10.09,
+   "experts.gate_up": 6.92,
+   "attention": 6.34,
+   "state_fused": 6.09,
+   "experts.down": 3.49,
+   "in_proj_qkv": 3.11,
+   "lm_head": 3.11
+  }
+ },
+ {
+  "design": "A, loader, 2 MiB shared",
+  "format": "BF16",
+  "model": "qwen4_35b_a3b",
+  "users": 16,
+  "period_ns": "engine's",
+  "formats": "bf16",
+  "tokens_per_s": 243.7,
+  "mj_a_token": 300.7,
+  "ms_by_limit": {
+   "link:logic_controller_to_bank": 31.24,
+   "compute:mxu": 17.72,
+   "compute:vpu": 9.58,
+   "memory:local": 7.12
+  },
+  "slowest_ms": {
+   "experts.gate_up.rest": 15.49,
+   "experts.down.rest": 7.75,
+   "attention": 6.34,
+   "state_fused": 6.09,
+   "experts.gate_up": 5.31,
+   "in_proj_qkv": 3.11,
+   "lm_head": 3.11,
+   "experts.down": 2.66
+  }
+ },
+ {
+  "design": "A, lanes, 2 MiB shared",
+  "format": "BF16",
+  "model": "qwen4_35b_a3b",
+  "users": 16,
+  "period_ns": "engine's",
+  "formats": "bf16",
+  "tokens_per_s": 231.4,
+  "mj_a_token": 331.9,
+  "ms_by_limit": {
+   "compute:mxu": 58.37,
+   "memory:local": 6.5,
+   "compute:vpu": 4.23,
+   "link:logic_controller_to_bank": 0.03
+  },
+  "slowest_ms": {
+   "experts.gate_up.rest": 20.13,
+   "experts.down.rest": 10.09,
+   "experts.gate_up": 6.92,
+   "attention": 5.74,
+   "experts.down": 3.49,
+   "in_proj_qkv": 3.11,
+   "lm_head": 3.11,
+   "state_fused": 2.44
+  }
+ },
+ {
+  "design": "D without its lanes",
+  "format": "BF16",
+  "model": "qwen4_35b_a3b",
+  "users": 16,
+  "period_ns": "engine's",
+  "formats": "bf16",
+  "tokens_per_s": 256.5,
+  "mj_a_token": 291.3,
+  "ms_by_limit": {
+   "link:logic_controller_to_bank": 31.24,
+   "compute:mxu": 17.9,
+   "compute:vpu": 9.58,
+   "memory:local": 3.66
+  },
+  "slowest_ms": {
+   "experts.gate_up.rest": 15.49,
+   "experts.down.rest": 7.75,
+   "state_fused": 6.09,
+   "experts.gate_up": 5.31,
+   "attention": 3.66,
+   "in_proj_qkv": 3.0,
+   "lm_head": 2.99,
+   "experts.down": 2.66
+  }
+ },
+ {
+  "design": "D without its loader",
+  "format": "BF16",
+  "model": "qwen4_35b_a3b",
+  "users": 16,
+  "period_ns": "engine's",
+  "formats": "bf16",
+  "tokens_per_s": 243.0,
+  "mj_a_token": 322.1,
+  "ms_by_limit": {
+   "compute:mxu": 58.52,
+   "compute:vpu": 4.23,
+   "memory:local": 3.07,
+   "link:logic_controller_to_bank": 0.03
+  },
+  "slowest_ms": {
+   "experts.gate_up.rest": 20.13,
+   "experts.down.rest": 10.09,
+   "experts.gate_up": 6.92,
+   "experts.down": 3.49,
+   "attention": 3.07,
+   "in_proj_qkv": 3.0,
+   "lm_head": 2.99,
+   "state_fused": 2.44
+  }
+ },
+ {
+  "design": "D without its ports",
+  "format": "BF16",
+  "model": "qwen4_35b_a3b",
+  "users": 16,
+  "period_ns": "engine's",
+  "formats": "bf16",
+  "tokens_per_s": 268.1,
+  "mj_a_token": 296.2,
+  "ms_by_limit": {
+   "link:logic_controller_to_bank": 31.24,
+   "compute:mxu": 17.7,
+   "memory:local": 6.5,
+   "compute:vpu": 4.23
+  },
+  "slowest_ms": {
+   "experts.gate_up.rest": 15.49,
+   "experts.down.rest": 7.75,
+   "attention": 5.74,
+   "experts.gate_up": 5.31,
+   "in_proj_qkv": 3.11,
+   "lm_head": 3.11,
+   "experts.down": 2.66,
+   "state_fused": 2.44
+  }
+ },
+ {
+  "design": "D",
+  "format": "BF16",
+  "model": "qwen4_35b_a3b",
+  "users": 16,
+  "period_ns": "engine's",
+  "formats": "bf16",
+  "tokens_per_s": 283.8,
+  "mj_a_token": 286.4,
+  "ms_by_limit": {
+   "link:logic_controller_to_bank": 31.24,
+   "compute:mxu": 17.84,
+   "compute:vpu": 4.23,
+   "memory:local": 3.07
+  },
+  "slowest_ms": {
+   "experts.gate_up.rest": 15.49,
+   "experts.down.rest": 7.75,
+   "experts.gate_up": 5.31,
+   "attention": 3.07,
+   "in_proj_qkv": 3.0,
+   "lm_head": 2.99,
+   "experts.down": 2.66,
+   "state_fused": 2.44
+  }
+ },
+ {
+  "design": "A",
+  "format": "INT8 weights",
+  "model": "qwen3_8b",
+  "users": 16,
+  "period_ns": "engine's",
+  "formats": "int8 weights, int8 activations, bf16 cache, int8 products",
+  "tokens_per_s": 261.0,
+  "mj_a_token": 241.2,
+  "ms_by_limit": {
+   "memory:local": 47.4,
+   "memory:sram": 13.08,
+   "compute:vpu": 0.83,
+   "logic_ingress:vpu": 0.0
+  },
+  "slowest_ms": {
+   "attention": 25.25,
+   "mlp.gate_up.gemm_epilogue": 22.15,
+   "mlp.down": 6.0,
+   "lm_head": 2.07,
+   "q_proj": 2.0,
+   "o_proj": 2.0,
+   "k_proj": 0.5,
+   "v_proj": 0.5
+  }
+ },
+ {
+  "design": "A + ports",
+  "format": "INT8 weights",
+  "model": "qwen3_8b",
+  "users": 16,
+  "period_ns": "engine's",
+  "formats": "int8 weights, int8 activations, bf16 cache, int8 products",
+  "tokens_per_s": 334.3,
+  "mj_a_token": 215.2,
+  "ms_by_limit": {
+   "compute:mxu": 47.03,
+   "compute:vpu": 0.83,
+   "logic_ingress:vpu": 0.0
+  },
+  "slowest_ms": {
+   "attention": 22.56,
+   "mlp.gate_up.gemm_epilogue": 12.72,
+   "mlp.down": 5.36,
+   "lm_head": 1.83,
+   "q_proj": 1.81,
+   "o_proj": 1.81,
+   "k_proj": 0.47,
+   "v_proj": 0.47
+  }
+ },
+ {
+  "design": "A, 2 MiB shared",
+  "format": "INT8 weights",
+  "model": "qwen3_8b",
+  "users": 16,
+  "period_ns": "engine's",
+  "formats": "int8 weights, int8 activations, bf16 cache, int8 products",
+  "tokens_per_s": 261.0,
+  "mj_a_token": 236.2,
+  "ms_by_limit": {
+   "memory:local": 47.4,
+   "memory:sram": 13.07,
+   "compute:vpu": 0.83,
+   "logic_ingress:vpu": 0.0
+  },
+  "slowest_ms": {
+   "attention": 25.25,
+   "mlp.gate_up.gemm_epilogue": 22.15,
+   "mlp.down": 6.0,
+   "lm_head": 2.06,
+   "q_proj": 2.0,
+   "o_proj": 2.0,
+   "k_proj": 0.5,
+   "v_proj": 0.5
+  }
+ },
+ {
+  "design": "A, loader, 2 MiB shared",
+  "format": "INT8 weights",
+  "model": "qwen3_8b",
+  "users": 16,
+  "period_ns": "engine's",
+  "formats": "int8 weights, int8 activations, bf16 cache, int8 products",
+  "tokens_per_s": 271.8,
+  "mj_a_token": 222.8,
+  "ms_by_limit": {
+   "memory:local": 44.96,
+   "memory:sram": 13.07,
+   "compute:vpu": 0.83,
+   "logic_ingress:vpu": 0.0
+  },
+  "slowest_ms": {
+   "attention": 22.89,
+   "mlp.gate_up.gemm_epilogue": 22.07,
+   "mlp.down": 6.0,
+   "lm_head": 2.06,
+   "q_proj": 2.0,
+   "o_proj": 2.0,
+   "k_proj": 0.5,
+   "v_proj": 0.5
+  }
+ },
+ {
+  "design": "A, lanes, 2 MiB shared",
+  "format": "INT8 weights",
+  "model": "qwen3_8b",
+  "users": 16,
+  "period_ns": "engine's",
+  "formats": "int8 weights, int8 activations, bf16 cache, int8 products",
+  "tokens_per_s": 263.0,
+  "mj_a_token": 241.4,
+  "ms_by_limit": {
+   "memory:local": 47.4,
+   "memory:sram": 13.07,
+   "compute:vpu": 0.38
+  },
+  "slowest_ms": {
+   "attention": 25.25,
+   "mlp.gate_up.gemm_epilogue": 22.15,
+   "mlp.down": 6.0,
+   "lm_head": 2.06,
+   "q_proj": 2.0,
+   "o_proj": 2.0,
+   "k_proj": 0.5,
+   "v_proj": 0.5
+  }
+ },
+ {
+  "design": "D without its lanes",
+  "format": "INT8 weights",
+  "model": "qwen3_8b",
+  "users": 16,
+  "period_ns": "engine's",
+  "formats": "int8 weights, int8 activations, bf16 cache, int8 products",
+  "tokens_per_s": 391.5,
+  "mj_a_token": 193.4,
+  "ms_by_limit": {
+   "compute:mxu": 40.04,
+   "compute:vpu": 0.83,
+   "logic_ingress:vpu": 0.0
+  },
+  "slowest_ms": {
+   "attention": 15.66,
+   "mlp.gate_up.gemm_epilogue": 12.64,
+   "mlp.down": 5.36,
+   "lm_head": 1.83,
+   "q_proj": 1.81,
+   "o_proj": 1.81,
+   "k_proj": 0.47,
+   "v_proj": 0.47
+  }
+ },
+ {
+  "design": "D without its loader",
+  "format": "INT8 weights",
+  "model": "qwen3_8b",
+  "users": 16,
+  "period_ns": "engine's",
+  "formats": "int8 weights, int8 activations, bf16 cache, int8 products",
+  "tokens_per_s": 337.5,
+  "mj_a_token": 215.8,
+  "ms_by_limit": {
+   "compute:mxu": 47.03,
+   "compute:vpu": 0.38,
+   "memory:sram": 0.0
+  },
+  "slowest_ms": {
+   "attention": 22.56,
+   "mlp.gate_up.gemm_epilogue": 12.72,
+   "mlp.down": 5.36,
+   "lm_head": 1.83,
+   "q_proj": 1.81,
+   "o_proj": 1.81,
+   "k_proj": 0.47,
+   "v_proj": 0.47
+  }
+ },
+ {
+  "design": "D without its ports",
+  "format": "INT8 weights",
+  "model": "qwen3_8b",
+  "users": 16,
+  "period_ns": "engine's",
+  "formats": "int8 weights, int8 activations, bf16 cache, int8 products",
+  "tokens_per_s": 273.9,
+  "mj_a_token": 227.8,
+  "ms_by_limit": {
+   "memory:local": 44.96,
+   "memory:sram": 13.07,
+   "compute:vpu": 0.38
+  },
+  "slowest_ms": {
+   "attention": 22.89,
+   "mlp.gate_up.gemm_epilogue": 22.07,
+   "mlp.down": 6.0,
+   "lm_head": 2.06,
+   "q_proj": 2.0,
+   "o_proj": 2.0,
+   "k_proj": 0.5,
+   "v_proj": 0.5
+  }
+ },
+ {
+  "design": "D",
+  "format": "INT8 weights",
+  "model": "qwen3_8b",
+  "users": 16,
+  "period_ns": "engine's",
+  "formats": "int8 weights, int8 activations, bf16 cache, int8 products",
+  "tokens_per_s": 395.8,
+  "mj_a_token": 196.6,
+  "ms_by_limit": {
+   "compute:mxu": 40.04,
+   "compute:vpu": 0.38,
+   "memory:sram": 0.0
+  },
+  "slowest_ms": {
+   "attention": 15.66,
+   "mlp.gate_up.gemm_epilogue": 12.64,
+   "mlp.down": 5.36,
+   "lm_head": 1.83,
+   "q_proj": 1.81,
+   "o_proj": 1.81,
+   "k_proj": 0.47,
+   "v_proj": 0.47
+  }
+ },
+ {
+  "design": "A",
+  "format": "BF16",
+  "model": "qwen3_8b",
+  "users": 16,
+  "period_ns": "engine's",
+  "formats": "bf16",
+  "tokens_per_s": 210.3,
+  "mj_a_token": 390.2,
+  "ms_by_limit": {
+   "compute:mxu": 50.25,
+   "memory:local": 25.25,
+   "compute:vpu": 0.57,
+   "memory:sram": 0.0,
+   "logic_ingress:vpu": 0.0
+  },
+  "slowest_ms": {
+   "mlp.gate_up.gemm_epilogue": 26.79,
+   "attention": 25.25,
+   "mlp.down": 10.71,
+   "lm_head": 3.67,
+   "q_proj": 3.6,
+   "o_proj": 3.6,
+   "k_proj": 0.94,
+   "v_proj": 0.94
+  }
+ },
+ {
+  "design": "A + ports",
+  "format": "BF16",
+  "model": "qwen3_8b",
+  "users": 16,
+  "period_ns": "engine's",
+  "formats": "bf16",
+  "tokens_per_s": 218.0,
+  "mj_a_token": 385.2,
+  "ms_by_limit": {
+   "compute:mxu": 72.82,
+   "compute:vpu": 0.57,
+   "memory:sram": 0.0,
+   "logic_ingress:vpu": 0.0
+  },
+  "slowest_ms": {
+   "mlp.gate_up.gemm_epilogue": 26.79,
+   "attention": 22.56,
+   "mlp.down": 10.71,
+   "lm_head": 3.67,
+   "q_proj": 3.6,
+   "o_proj": 3.6,
+   "k_proj": 0.94,
+   "v_proj": 0.94
+  }
+ },
+ {
+  "design": "A, 2 MiB shared",
+  "format": "BF16",
+  "model": "qwen3_8b",
+  "users": 16,
+  "period_ns": "engine's",
+  "formats": "bf16",
+  "tokens_per_s": 210.3,
+  "mj_a_token": 384.5,
+  "ms_by_limit": {
+   "compute:mxu": 50.25,
+   "memory:local": 25.25,
+   "compute:vpu": 0.57,
+   "memory:sram": 0.0,
+   "logic_ingress:vpu": 0.0
+  },
+  "slowest_ms": {
+   "mlp.gate_up.gemm_epilogue": 26.79,
+   "attention": 25.25,
+   "mlp.down": 10.71,
+   "lm_head": 3.67,
+   "q_proj": 3.6,
+   "o_proj": 3.6,
+   "k_proj": 0.94,
+   "v_proj": 0.94
+  }
+ },
+ {
+  "design": "A, loader, 2 MiB shared",
+  "format": "BF16",
+  "model": "qwen3_8b",
+  "users": 16,
+  "period_ns": "engine's",
+  "formats": "bf16",
+  "tokens_per_s": 217.3,
+  "mj_a_token": 373.1,
+  "ms_by_limit": {
+   "compute:mxu": 50.15,
+   "memory:local": 22.89,
+   "compute:vpu": 0.57,
+   "memory:sram": 0.0,
+   "logic_ingress:vpu": 0.0
+  },
+  "slowest_ms": {
+   "mlp.gate_up.gemm_epilogue": 26.69,
+   "attention": 22.89,
+   "mlp.down": 10.71,
+   "lm_head": 3.67,
+   "q_proj": 3.6,
+   "o_proj": 3.6,
+   "k_proj": 0.94,
+   "v_proj": 0.94
+  }
+ },
+ {
+  "design": "A, lanes, 2 MiB shared",
+  "format": "BF16",
+  "model": "qwen3_8b",
+  "users": 16,
+  "period_ns": "engine's",
+  "formats": "bf16",
+  "tokens_per_s": 211.1,
+  "mj_a_token": 391.5,
+  "ms_by_limit": {
+   "compute:mxu": 50.25,
+   "memory:local": 25.25,
+   "compute:vpu": 0.27,
+   "memory:sram": 0.0
+  },
+  "slowest_ms": {
+   "mlp.gate_up.gemm_epilogue": 26.79,
+   "attention": 25.25,
+   "mlp.down": 10.71,
+   "lm_head": 3.67,
+   "q_proj": 3.6,
+   "o_proj": 3.6,
+   "k_proj": 0.94,
+   "v_proj": 0.94
+  }
+ },
+ {
+  "design": "D without its lanes",
+  "format": "BF16",
+  "model": "qwen3_8b",
+  "users": 16,
+  "period_ns": "engine's",
+  "formats": "bf16",
+  "tokens_per_s": 241.0,
+  "mj_a_token": 363.4,
+  "ms_by_limit": {
+   "compute:mxu": 65.81,
+   "compute:vpu": 0.57,
+   "memory:sram": 0.0,
+   "logic_ingress:vpu": 0.0
+  },
+  "slowest_ms": {
+   "mlp.gate_up.gemm_epilogue": 26.69,
+   "attention": 15.66,
+   "mlp.down": 10.71,
+   "lm_head": 3.67,
+   "q_proj": 3.6,
+   "o_proj": 3.6,
+   "k_proj": 0.94,
+   "v_proj": 0.94
+  }
+ },
+ {
+  "design": "D without its loader",
+  "format": "BF16",
+  "model": "qwen3_8b",
+  "users": 16,
+  "period_ns": "engine's",
+  "formats": "bf16",
+  "tokens_per_s": 218.9,
+  "mj_a_token": 386.6,
+  "ms_by_limit": {
+   "compute:mxu": 72.82,
+   "compute:vpu": 0.27,
+   "memory:sram": 0.0
+  },
+  "slowest_ms": {
+   "mlp.gate_up.gemm_epilogue": 26.79,
+   "attention": 22.56,
+   "mlp.down": 10.71,
+   "lm_head": 3.67,
+   "q_proj": 3.6,
+   "o_proj": 3.6,
+   "k_proj": 0.94,
+   "v_proj": 0.94
+  }
+ },
+ {
+  "design": "D without its ports",
+  "format": "BF16",
+  "model": "qwen3_8b",
+  "users": 16,
+  "period_ns": "engine's",
+  "formats": "bf16",
+  "tokens_per_s": 218.2,
+  "mj_a_token": 379.9,
+  "ms_by_limit": {
+   "compute:mxu": 50.15,
+   "memory:local": 22.89,
+   "compute:vpu": 0.27,
+   "memory:sram": 0.0
+  },
+  "slowest_ms": {
+   "mlp.gate_up.gemm_epilogue": 26.69,
+   "attention": 22.89,
+   "mlp.down": 10.71,
+   "lm_head": 3.67,
+   "q_proj": 3.6,
+   "o_proj": 3.6,
+   "k_proj": 0.94,
+   "v_proj": 0.94
+  }
+ },
+ {
+  "design": "D",
+  "format": "BF16",
+  "model": "qwen3_8b",
+  "users": 16,
+  "period_ns": "engine's",
+  "formats": "bf16",
+  "tokens_per_s": 242.1,
+  "mj_a_token": 369.4,
+  "ms_by_limit": {
+   "compute:mxu": 65.81,
+   "compute:vpu": 0.27,
+   "memory:sram": 0.0
+  },
+  "slowest_ms": {
+   "mlp.gate_up.gemm_epilogue": 26.69,
+   "attention": 15.66,
+   "mlp.down": 10.71,
+   "lm_head": 3.67,
+   "q_proj": 3.6,
+   "o_proj": 3.6,
+   "k_proj": 0.94,
+   "v_proj": 0.94
+  }
+ },
+ {
+  "design": "A",
+  "format": "INT8 weights",
+  "model": "qwen4_35b_a3b",
+  "users": 16,
+  "period_ns": 8.35,
+  "formats": "int8 weights, int8 activations, bf16 cache, int8 products",
+  "tokens_per_s": 223.7,
+  "mj_a_token": 224.1,
+  "ms_by_limit": {
+   "compute:mxu": 30.97,
+   "memory:local": 26.05,
+   "compute:vpu": 14.48,
+   "link:logic_controller_to_bank": 0.02
+  },
+  "slowest_ms": {
+   "experts.gate_up.rest": 13.32,
+   "attention": 8.57,
+   "state_fused": 8.48,
+   "experts.down.rest": 6.68,
+   "experts.gate_up": 4.59,
+   "lm_head": 4.15,
+   "in_proj_qkv": 4.1,
+   "experts.down": 2.31
+  }
+ },
+ {
+  "design": "D",
+  "format": "INT8 weights",
+  "model": "qwen4_35b_a3b",
+  "users": 16,
+  "period_ns": 8.35,
+  "formats": "int8 weights, int8 activations, bf16 cache, int8 products",
+  "tokens_per_s": 359.3,
+  "mj_a_token": 164.2,
+  "ms_by_limit": {
+   "link:logic_controller_to_bank": 20.87,
+   "compute:mxu": 12.64,
+   "compute:vpu": 6.45,
+   "memory:local": 4.57,
+   "memory:sram": 0.0
+  },
+  "slowest_ms": {
+   "experts.gate_up.rest": 10.35,
+   "experts.down.rest": 5.18,
+   "attention": 4.15,
+   "experts.gate_up": 3.55,
+   "state_fused": 3.4,
+   "in_proj_qkv": 2.08,
+   "lm_head": 2.07,
+   "experts.down": 1.78
+  }
+ },
+ {
+  "design": "A",
+  "format": "BF16",
+  "model": "qwen4_35b_a3b",
+  "users": 16,
+  "period_ns": 8.35,
+  "formats": "bf16",
+  "tokens_per_s": 157.6,
+  "mj_a_token": 391.2,
+  "ms_by_limit": {
+   "compute:mxu": 78.34,
+   "compute:vpu": 13.25,
+   "memory:local": 9.87,
+   "link:logic_controller_to_bank": 0.03,
+   "memory:sram": 0.0
+  },
+  "slowest_ms": {
+   "experts.gate_up.rest": 26.9,
+   "experts.down.rest": 13.49,
+   "experts.gate_up": 9.25,
+   "attention": 8.78,
+   "state_fused": 8.43,
+   "experts.down": 4.66,
+   "in_proj_qkv": 4.16,
+   "lm_head": 4.15
+  }
+ },
+ {
+  "design": "D",
+  "format": "BF16",
+  "model": "qwen4_35b_a3b",
+  "users": 16,
+  "period_ns": 8.35,
+  "formats": "bf16",
+  "tokens_per_s": 207.9,
+  "mj_a_token": 327.9,
+  "ms_by_limit": {
+   "link:logic_controller_to_bank": 42.16,
+   "compute:mxu": 24.71,
+   "compute:vpu": 5.85,
+   "memory:local": 4.25
+  },
+  "slowest_ms": {
+   "experts.gate_up.rest": 20.91,
+   "experts.down.rest": 10.46,
+   "experts.gate_up": 7.16,
+   "attention": 4.25,
+   "in_proj_qkv": 4.16,
+   "lm_head": 4.15,
+   "experts.down": 3.59,
+   "state_fused": 3.38
+  }
+ },
+ {
+  "design": "A",
+  "format": "INT8 weights",
+  "model": "qwen3_8b",
+  "users": 16,
+  "period_ns": 8.35,
+  "formats": "int8 weights, int8 activations, bf16 cache, int8 products",
+  "tokens_per_s": 188.3,
+  "mj_a_token": 288.0,
+  "ms_by_limit": {
+   "memory:local": 65.69,
+   "memory:sram": 18.13,
+   "compute:vpu": 1.14,
+   "logic_ingress:vpu": 0.0
+  },
+  "slowest_ms": {
+   "attention": 34.99,
+   "mlp.gate_up.gemm_epilogue": 30.7,
+   "mlp.down": 8.32,
+   "lm_head": 2.87,
+   "q_proj": 2.78,
+   "o_proj": 2.78,
+   "k_proj": 0.69,
+   "v_proj": 0.69
+  }
+ },
+ {
+  "design": "D",
+  "format": "INT8 weights",
+  "model": "qwen3_8b",
+  "users": 16,
+  "period_ns": 8.35,
+  "formats": "int8 weights, int8 activations, bf16 cache, int8 products",
+  "tokens_per_s": 289.9,
+  "mj_a_token": 227.0,
+  "ms_by_limit": {
+   "compute:mxu": 54.68,
+   "compute:vpu": 0.52,
+   "memory:sram": 0.0
+  },
+  "slowest_ms": {
+   "attention": 20.88,
+   "mlp.gate_up.gemm_epilogue": 17.52,
+   "mlp.down": 7.43,
+   "lm_head": 2.54,
+   "q_proj": 2.5,
+   "o_proj": 2.5,
+   "k_proj": 0.65,
+   "v_proj": 0.65
+  }
+ },
+ {
+  "design": "A",
+  "format": "BF16",
+  "model": "qwen3_8b",
+  "users": 16,
+  "period_ns": 8.35,
+  "formats": "bf16",
+  "tokens_per_s": 151.8,
+  "mj_a_token": 449.7,
+  "ms_by_limit": {
+   "compute:mxu": 69.65,
+   "memory:local": 34.99,
+   "compute:vpu": 0.79,
+   "memory:sram": 0.01,
+   "logic_ingress:vpu": 0.0
+  },
+  "slowest_ms": {
+   "mlp.gate_up.gemm_epilogue": 37.13,
+   "attention": 34.99,
+   "mlp.down": 14.84,
+   "lm_head": 5.08,
+   "q_proj": 4.99,
+   "o_proj": 4.99,
+   "k_proj": 1.3,
+   "v_proj": 1.3
+  }
+ },
+ {
+  "design": "D",
+  "format": "BF16",
+  "model": "qwen3_8b",
+  "users": 16,
+  "period_ns": 8.35,
+  "formats": "bf16",
+  "tokens_per_s": 176.3,
+  "mj_a_token": 420.2,
+  "ms_by_limit": {
+   "compute:mxu": 90.39,
+   "compute:vpu": 0.37,
+   "memory:sram": 0.01
+  },
+  "slowest_ms": {
+   "mlp.gate_up.gemm_epilogue": 37.0,
+   "attention": 20.88,
+   "mlp.down": 14.84,
+   "lm_head": 5.08,
+   "q_proj": 4.99,
+   "o_proj": 4.99,
+   "k_proj": 1.3,
+   "v_proj": 1.3
+  }
+ }
+]

@@ -20,7 +20,7 @@ For 16 users, 32 heads of 256 x 256 and 30 layers `n` is 1.007e9. On Base that i
 | 16 users | The update waits for | Update, ms a step: equation | simulated | Its share of the step | Tokens/s, 32 of 256 | 16 of 256 | 64 of 128 | Better kernel at 256, tokens/s | Attention as dear at, tokens |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
 | A100 | memory | 1.15, 4.6 | 1.21, 4.7 | 4%, 13% | x 0.86 | x 0.97 | x 0.92 | x 1.06 | 2,493, 11,515 |
-| H100 | memory | 0.68, 2.7 | 0.76, 2.8 | 3%, 9% | x 0.90 | x 0.98 | x 0.94 | x 1.04 | 1,892, 9,459 |
+| H100 | memory | 0.68, 2.7 | 0.76, 2.8 | 3%, 11% | x 0.88 | x 0.97 | x 0.93 | x 1.05 | 1,892, 9,459 |
 | TPU v6e | memory | 1.38, 5.5 | 1.38, 5.5 | 3%, 10% | x 0.90 | x 0.97 | x 0.95 | x 1.06 | 1,532, 6,761 |
 | Base, 45 nm | lanes | 5.92, 23.7 | 6.12, 24.1 | 11%, 31% | x 0.68 | x 0.90 | x 0.80 | x 1.13 | 3,368, 14,028 |
 | Split, 45 nm | lanes | 2.37, 9.5 | 2.46, 9.6 | 7%, 22% | x 0.75 | x 0.93 | x 0.84 | x 1.06 | 1,911, 8,223 |

@@ -1,10 +1,11 @@
-# flow.tcl with other floorplans for two macros a column pair: PLAN = facing | sides | stacked (as flow.tcl, the control) (README_D.md); GRT_ONLY=1 stops after global routing, overflow allowed and reported.
+# flow.tcl with other floorplans for two macros a column pair: PLAN = facing | sides | stacked (as flow.tcl, the control) (README_D.md); MARGIN=20 repairs slew and capacitance to that margin under the libraries' limits, after placement and again on global-routing parasitics, with the typical library beside slow and fast, HOLD_MARGIN ns (0.005) of hold to spare; GRT_ONLY=1 stops after global routing, overflow allowed and reported.
 # Floorplan to routed and extracted, setup at the slow library and hold at the fast one. env: N name, R, C, A, PERIOD ns, UTIL (standard cells), THREADS, WIDER; STAGE place | repair (from the clock tree on, then stop) | route (default both). NEARER um: move clock pins that hang on a farther leaf
 set P /OpenROAD-flow-scripts/flow/platforms/nangate45; set OUT /w/out/$::env(N); set_thread_count $::env(THREADS)
 set R $::env(R); set C $::env(C); set A $::env(A); set util $::env(UTIL); set stage [expr {[info exists ::env(STAGE)] ? $::env(STAGE) : "both"}]
 set ::env(TAP_CELL_NAME) TAPCELL_X1; set ::env(MIN_ROUTING_LAYER) metal2; set ::env(MIN_CLK_ROUTING_LAYER) metal4; set ::env(MAX_ROUTING_LAYER) metal7
 proc note {what} { puts "STAGE $what [clock format [clock seconds] -format %H:%M:%S]" }
-proc libs {} { foreach c {slow fast} { define_scene $c -liberty [list /w/$c.lib /w/sram_$c.lib] } }
+set hold_margin [expr {[info exists ::env(HOLD_MARGIN)] ? $::env(HOLD_MARGIN) : 0.005}]; set margin [expr {[info exists ::env(MARGIN)] ? $::env(MARGIN) : 0}]; set corners [expr {$margin ? {slow fast typ} : {slow fast}}]; set margins [expr {$margin ? "-slew_margin $margin -cap_margin $margin" : ""}]
+proc libs {} { foreach c $::corners { define_scene $c -liberty [list /w/$c.lib /w/sram_$c.lib] } }
 proc both {what} { puts "$what: setup at slow, hold at fast"; report_worst_slack -max -digits 4; report_worst_slack -min -digits 4; report_tns -max -digits 3; report_tns -min -digits 3 }
 proc constrain {p} {
   create_clock -name clk -period $p [get_ports clk]; set_clock_uncertainty -setup 0.05 [get_clocks clk]; set_clock_uncertainty -hold 0.02 [get_clocks clk]
@@ -39,10 +40,10 @@ proc fixmux {list} {
   }
   puts "FIXMUX $count gates fixed"
 }
-if {$stage == "repair"} { read_db $OUT/cts_raw.odb; foreach c {slow fast} { read_liberty /w/$c.lib; read_liberty /w/sram_$c.lib }; libs; read_sdc $OUT/block.sdc; source $P/setRC.tcl; set_dont_use {TAPCELL_X1 FILLCELL_X1 AOI211_X1 OAI211_X1} }
+if {$stage == "repair"} { read_db $OUT/cts_raw.odb; foreach c $corners { read_liberty /w/$c.lib; read_liberty /w/sram_$c.lib }; libs; read_sdc $OUT/block.sdc; source $P/setRC.tcl; set_dont_use {TAPCELL_X1 FILLCELL_X1 AOI211_X1 OAI211_X1} }
 if {$stage == "place" || $stage == "both"} {
   read_lef $P/lef/NangateOpenCellLibrary.tech.lef; read_lef $P/lef/NangateOpenCellLibrary.macro.mod.lef; read_lef /w/sram.lef
-  foreach c {slow fast} { read_liberty /w/$c.lib; read_liberty /w/sram_$c.lib }
+  foreach c $corners { read_liberty /w/$c.lib; read_liberty /w/sram_$c.lib }
   read_verilog $OUT/mapped.v; link_design slice; libs; constrain $::env(PERIOD); write_sdc -no_timestamp $OUT/block.sdc
   source $P/setRC.tcl; set_dont_use {TAPCELL_X1 FILLCELL_X1 AOI211_X1 OAI211_X1}
   # die: mesh as wide as C square cells, the activation triangle beside it; the sums' macros in one or more columns below, a channel to their left
@@ -92,7 +93,7 @@ if {$stage == "place" || $stage == "both"} {
   global_connect; source $P/grid_strategy-M1-M4-M7.tcl; pdngen
   global_placement -skip_io -density [expr $util + 0.06]; place_pins -hor_layers metal5 -ver_layers {metal4 metal6}; note global_place
   global_placement -timing_driven -density [expr $util + 0.06]; note global_place_2
-  estimate_parasitics -placement; repair_design; detailed_placement; note detail_place; write_db $OUT/placed.odb
+  estimate_parasitics -placement; repair_design {*}$margins; detailed_placement; note detail_place; write_db $OUT/placed.odb
   clock_tree_synthesis -root_buf CLKBUF_X3 -buf_list {CLKBUF_X1 CLKBUF_X2 CLKBUF_X3} -sink_clustering_enable; note cts; write_db $OUT/cts_raw.odb
 }
 if {$stage != "route" && $stage != "place"} {
@@ -102,8 +103,18 @@ if {$stage != "route" && $stage != "place"} {
   detailed_placement; check_placement; estimate_parasitics -placement; both PLACED; report_design_area; write_db $OUT/cts.odb; write_sdc -no_timestamp $OUT/cts.sdc; note cts_done
 }
 if {$stage == "route" || $stage == "both"} {
-  if {$stage == "route"} { read_db $OUT/cts.odb; foreach c {slow fast} { read_liberty /w/$c.lib; read_liberty /w/sram_$c.lib }; libs; read_sdc $OUT/cts.sdc; source $P/setRC.tcl }
-  source $P/fastroute.tcl; global_route {*}[expr {[info exists ::env(GRT_ONLY)] && $::env(GRT_ONLY) ? "-allow_congestion" : ""}] -congestion_report_file $OUT/congestion.rpt -congestion_iterations 50 -verbose; note grt; write_db $OUT/grt.odb
+  if {$stage == "route"} { read_db $OUT/cts.odb; foreach c $corners { read_liberty /w/$c.lib; read_liberty /w/sram_$c.lib }; libs; read_sdc $OUT/cts.sdc; source $P/setRC.tcl }
+  source $P/fastroute.tcl
+  if {$margin} {                                              ;# repair on routed estimates, legalize, reroute what moved; twice, since hold buffers of the first round are loads for the second
+    global_route -allow_congestion -congestion_iterations 50; note grt_first; estimate_parasitics -global_routing; both BEFORE_REPAIR_2
+    foreach round {1 2} {
+      repair_design {*}$margins; global_route -start_incremental -allow_congestion; detailed_placement; global_route -end_incremental -allow_congestion; estimate_parasitics -global_routing; note repair_design_$round
+      repair_timing -setup -repair_tns 100; repair_timing -hold -hold_margin $hold_margin; global_route -start_incremental -allow_congestion; detailed_placement; global_route -end_incremental -allow_congestion; estimate_parasitics -global_routing; both ROUND_$round; note repair_timing_$round
+    }
+    repair_design {*}$margins; global_route -start_incremental -allow_congestion; detailed_placement; global_route -end_incremental -allow_congestion
+    check_placement; estimate_parasitics -global_routing; both REPAIRED; report_check_types -max_slew -max_capacitance -violators; report_design_area; write_db $OUT/repaired.odb; write_sdc -no_timestamp $OUT/cts.sdc; note repaired
+  }
+  global_route {*}[expr {[info exists ::env(GRT_ONLY)] && $::env(GRT_ONLY) ? "-allow_congestion" : ""}] -congestion_report_file $OUT/congestion.rpt -congestion_iterations 50 -verbose; note grt; write_db $OUT/grt.odb
   if {[info exists ::env(GRT_ONLY)] && $::env(GRT_ONLY)} { estimate_parasitics -global_routing; both GLOBAL_ROUTE; exit }
   repair_antennas; detailed_route -output_drc $OUT/drc.rpt -droute_end_iter 40 -verbose 1; note drt
   write_db $OUT/unfilled.odb

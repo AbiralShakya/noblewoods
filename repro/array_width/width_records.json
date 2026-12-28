@@ -1,0 +1,1745 @@
+[
+ {
+  "name": "wA4",
+  "rows": 64,
+  "columns": 4,
+  "load_rows": 8,
+  "sum_accesses": 1,
+  "macro_registers": 0,
+  "core_um": [
+   279.87,
+   2324.0
+  ],
+  "core_mm2": 0.65041788,
+  "macro_mm2": 0.095730208,
+  "cells_um2": 334632.0,
+  "area_um2": {
+   "activation skew": 81062.4,
+   "cell": 236609.4,
+   "clock": 1759.3,
+   "control": 4631.9,
+   "fill": 214990.0,
+   "repeaters, cell": 26.3,
+   "repeaters, control": 221.3,
+   "repeaters, sums": 9.6,
+   "repeaters, weight skew": 906.3,
+   "sums": 1906.7,
+   "tap": 1063.5,
+   "weight skew": 7498.8
+  },
+  "instances": {
+   "activation skew": 18395.0,
+   "cell": 105207.0,
+   "clock": 1359.0,
+   "control": 2418.0,
+   "fill": 152192.0,
+   "repeaters, cell": 33.0,
+   "repeaters, control": 190.0,
+   "repeaters, sums": 12.0,
+   "repeaters, weight skew": 738.0,
+   "sums": 437.0,
+   "tap": 3998.0,
+   "weight skew": 1646.0
+  },
+  "flip_flops": {
+   "activation skew": 16640.0,
+   "cell": 15104.0,
+   "control": 874.0,
+   "sums": 384.0,
+   "weight skew": 1536.0
+  },
+  "clock_gates": {
+   "activation skew": 1547.0,
+   "cell": 1843.0,
+   "sums": 33.0,
+   "weight skew": 110.0
+  },
+  "wire_mm": {
+   "activation skew": 293.1,
+   "cell": 1167.41,
+   "clock": 233.95,
+   "control": 111.83,
+   "pins": 62.41,
+   "sum return": 3.61,
+   "sums": 62.28,
+   "sums, read lanes": 5.08,
+   "sums, write lanes": 16.92,
+   "weight bus": 420.68,
+   "weight skew": 10.29
+  },
+  "wire_mm_all": 2387.6,
+  "slow": {
+   "asked_ns": 6.2,
+   "worst_slack_ns": -0.0031,
+   "period_ns": 6.203,
+   "macro_cycle_ns": 4.675,
+   "setup_paths_over": 1,
+   "whole_clock_paths_ns": 6.203,
+   "sram_read_period_ns": 3.111,
+   "period_by_path_ns": {
+    "cell_to_cell": 6.203,
+    "weight_bus": 2.657,
+    "sum_return": 4.236,
+    "activation": 6.167,
+    "sram_write_address_select": 1.571,
+    "into_loader": 1.886,
+    "into_feeder": 2.819
+   },
+   "skew_ns": 0.4672,
+   "hold_slack_ns": 0.0715,
+   "hold_violations": 0
+  },
+  "typical": {
+   "asked_ns": 1.9,
+   "worst_slack_ns": 0.0737,
+   "period_ns": 1.953,
+   "macro_cycle_ns": 1.953,
+   "setup_paths_over": 0,
+   "whole_clock_paths_ns": 1.826,
+   "sram_read_period_ns": 1.541,
+   "period_by_path_ns": {
+    "cell_to_cell": 1.826,
+    "weight_bus": 0.803,
+    "sum_return": 1.248,
+    "activation": 1.799,
+    "sram_write_address_select": 0.541,
+    "into_loader": 0.594,
+    "into_feeder": 0.861
+   },
+   "skew_ns": 0.166,
+   "hold_slack_ns": 0.021,
+   "hold_violations": 0
+  },
+  "drc_violations": 0,
+  "design": "A",
+  "tracks": {
+   "metal1": 0.0,
+   "metal2": 53.31,
+   "metal3": 29.62,
+   "metal4": 37.44,
+   "metal5": 3.56,
+   "metal6": 22.1,
+   "metal7": 0.0
+  },
+  "tracks_over": 0,
+  "mapped_um2": 317909,
+  "mesh_height_um": 1893.2,
+  "triangle_um": 67.4,
+  "broken_limits": {
+   "slow": {
+    "slew": 0,
+    "capacitance": 0,
+    "worst_times_limit": {
+     "slew": 0.0,
+     "capacitance": 0.0
+    }
+   },
+   "typ": {
+    "slew": 0,
+    "capacitance": 1,
+    "worst_times_limit": {
+     "slew": 0.0,
+     "capacitance": 1.02
+    }
+   }
+  },
+  "congestion": {
+   "worst_cut_percent": 71.5,
+   "worst_cut_at_um": 259,
+   "worst_window_percent": 84.9,
+   "worst_window_at_um": [
+    100,
+    1716
+   ]
+  },
+  "floorplan": [
+   "WIDER",
+   "0"
+  ]
+ },
+ {
+  "name": "wA8",
+  "rows": 64,
+  "columns": 8,
+  "load_rows": 8,
+  "sum_accesses": 1,
+  "macro_registers": 0,
+  "core_um": [
+   369.36,
+   3147.2
+  ],
+  "core_mm2": 1.1624497919999999,
+  "macro_mm2": 0.191460416,
+  "cells_um2": 600094.9,
+  "area_um2": {
+   "activation skew": 80884.2,
+   "cell": 483647.3,
+   "clock": 2114.2,
+   "control": 5433.8,
+   "fill": 361038.6,
+   "repeaters, cell": 8.5,
+   "repeaters, control": 384.9,
+   "repeaters, sums": 145.2,
+   "repeaters, weight skew": 2381.8,
+   "sums": 4106.8,
+   "tap": 1557.2,
+   "weight skew": 20988.2
+  },
+  "instances": {
+   "activation skew": 18672.0,
+   "cell": 217731.0,
+   "clock": 1583.0,
+   "control": 4016.0,
+   "fill": 263069.0,
+   "repeaters, cell": 9.0,
+   "repeaters, control": 365.0,
+   "repeaters, sums": 116.0,
+   "repeaters, weight skew": 1891.0,
+   "sums": 1049.0,
+   "tap": 5854.0,
+   "weight skew": 4973.0
+  },
+  "flip_flops": {
+   "activation skew": 16640.0,
+   "cell": 30208.0,
+   "control": 926.0,
+   "sums": 768.0,
+   "weight skew": 4096.0
+  },
+  "clock_gates": {
+   "activation skew": 1392.0,
+   "cell": 4570.0,
+   "control": 13.0,
+   "sums": 104.0,
+   "weight skew": 459.0
+  },
+  "wire_mm": {
+   "activation skew": 284.64,
+   "cell": 3312.87,
+   "clock": 387.64,
+   "control": 122.26,
+   "pins": 92.38,
+   "sum return": 16.5,
+   "sums": 97.86,
+   "sums, read lanes": 125.89,
+   "sums, write lanes": 10.93,
+   "weight bus": 1176.02,
+   "weight skew": 232.11
+  },
+  "wire_mm_all": 5859.1,
+  "slow": {
+   "asked_ns": 6.2,
+   "worst_slack_ns": -0.0836,
+   "period_ns": 6.284,
+   "macro_cycle_ns": 4.675,
+   "setup_paths_over": 50,
+   "whole_clock_paths_ns": 6.284,
+   "sram_read_period_ns": 3.79,
+   "period_by_path_ns": {
+    "cell_to_cell": 6.284,
+    "weight_bus": 3.371,
+    "sum_return": 4.163,
+    "activation": 6.218,
+    "sram_write_address_select": 2.311,
+    "into_loader": 2.099,
+    "into_feeder": 2.53
+   },
+   "skew_ns": 1.0673,
+   "hold_slack_ns": 0.0274,
+   "hold_violations": 0
+  },
+  "typical": {
+   "asked_ns": 1.9,
+   "worst_slack_ns": 0.052,
+   "period_ns": 1.953,
+   "macro_cycle_ns": 1.953,
+   "setup_paths_over": 0,
+   "whole_clock_paths_ns": 1.848,
+   "sram_read_period_ns": 1.738,
+   "period_by_path_ns": {
+    "cell_to_cell": 1.848,
+    "weight_bus": 1.038,
+    "sum_return": 1.208,
+    "activation": 1.82,
+    "sram_write_address_select": 0.784,
+    "into_loader": 0.669,
+    "into_feeder": 0.823
+   },
+   "skew_ns": 0.3677,
+   "hold_slack_ns": 0.0103,
+   "hold_violations": 0
+  },
+  "drc_violations": 0,
+  "design": "A",
+  "tracks": {
+   "metal1": 0.0,
+   "metal2": 56.64,
+   "metal3": 35.25,
+   "metal4": 52.57,
+   "metal5": 10.4,
+   "metal6": 48.72,
+   "metal7": 0.26
+  },
+  "tracks_over": 0,
+  "mapped_um2": 560452,
+  "mesh_height_um": 2528.9,
+  "triangle_um": 50.4,
+  "broken_limits": {
+   "slow": {
+    "slew": 6,
+    "capacitance": 8,
+    "worst_times_limit": {
+     "slew": 1.06,
+     "capacitance": 1.12
+    }
+   },
+   "typ": {
+    "slew": 0,
+    "capacitance": 8,
+    "worst_times_limit": {
+     "slew": 0.0,
+     "capacitance": 1.12
+    }
+   }
+  },
+  "congestion": {
+   "worst_cut_percent": 84.1,
+   "worst_cut_at_um": 1596,
+   "worst_window_percent": 95.4,
+   "worst_window_at_um": [
+    0,
+    1516
+   ]
+  },
+  "floorplan": [
+   "WIDER",
+   "0"
+  ]
+ },
+ {
+  "name": "wA16",
+  "rows": 64,
+  "columns": 16,
+  "load_rows": 8,
+  "sum_accesses": 1,
+  "macro_registers": 0,
+  "core_um": [
+   694.26,
+   3208.8
+  ],
+  "core_mm2": 2.227741488,
+  "macro_mm2": 0.382920832,
+  "cells_um2": 1127486.5,
+  "area_um2": {
+   "activation skew": 80237.6,
+   "cell": 960792.5,
+   "clock": 3990.0,
+   "control": 6781.1,
+   "fill": 698795.0,
+   "repeaters, cell": 265.7,
+   "repeaters, control": 510.5,
+   "repeaters, sums": 877.8,
+   "repeaters, weight skew": 3227.6,
+   "sums": 8233.2,
+   "tap": 1941.8,
+   "weight skew": 62570.4
+  },
+  "instances": {
+   "activation skew": 18110.0,
+   "cell": 431009.0,
+   "clock": 3097.0,
+   "control": 6449.0,
+   "fill": 505474.0,
+   "repeaters, cell": 199.0,
+   "repeaters, control": 413.0,
+   "repeaters, sums": 384.0,
+   "repeaters, weight skew": 2774.0,
+   "sums": 1927.0,
+   "tap": 7300.0,
+   "weight skew": 15106.0
+  },
+  "flip_flops": {
+   "activation skew": 16640.0,
+   "cell": 60416.0,
+   "control": 1030.0,
+   "sums": 1536.0,
+   "weight skew": 12288.0
+  },
+  "clock_gates": {
+   "activation skew": 1327.0,
+   "cell": 8540.0,
+   "control": 11.0,
+   "sums": 203.0,
+   "weight skew": 1173.0
+  },
+  "wire_mm": {
+   "activation skew": 310.27,
+   "cell": 5940.11,
+   "clock": 611.13,
+   "control": 187.61,
+   "pins": 86.34,
+   "sum return": 34.72,
+   "sums": 440.72,
+   "sums, read lanes": 211.77,
+   "sums, write lanes": 156.35,
+   "weight bus": 1689.42,
+   "weight skew": 892.15
+  },
+  "wire_mm_all": 10560.6,
+  "slow": {
+   "asked_ns": 6.2,
+   "worst_slack_ns": -0.0701,
+   "period_ns": 6.27,
+   "macro_cycle_ns": 4.675,
+   "setup_paths_over": 63,
+   "whole_clock_paths_ns": 6.27,
+   "sram_read_period_ns": 4.071,
+   "period_by_path_ns": {
+    "cell_to_cell": 6.27,
+    "weight_bus": 2.903,
+    "sum_return": 4.504,
+    "activation": 6.221,
+    "sram_write_address_select": 2.225,
+    "into_loader": 2.505,
+    "into_feeder": 1.985
+   },
+   "skew_ns": 0.6702,
+   "hold_slack_ns": -0.0001,
+   "hold_violations": 1
+  },
+  "typical": {
+   "asked_ns": 1.9,
+   "worst_slack_ns": 0.0293,
+   "period_ns": 1.953,
+   "macro_cycle_ns": 1.953,
+   "setup_paths_over": 0,
+   "whole_clock_paths_ns": 1.838,
+   "sram_read_period_ns": 1.841,
+   "period_by_path_ns": {
+    "cell_to_cell": 1.838,
+    "weight_bus": 0.956,
+    "sum_return": 1.436,
+    "activation": 1.817,
+    "sram_write_address_select": 0.758,
+    "into_loader": 0.859,
+    "into_feeder": 0.632
+   },
+   "skew_ns": 0.3006,
+   "hold_slack_ns": 0.0066,
+   "hold_violations": 0
+  },
+  "drc_violations": 0,
+  "design": "A",
+  "tracks": {
+   "metal1": 0.0,
+   "metal2": 55.93,
+   "metal3": 41.37,
+   "metal4": 47.94,
+   "metal5": 14.04,
+   "metal6": 34.69,
+   "metal7": 0.69
+  },
+  "tracks_over": 0,
+  "mapped_um2": 1059596,
+  "mesh_height_um": 2543.7,
+  "triangle_um": 50.2,
+  "broken_limits": {
+   "slow": {
+    "slew": 1,
+    "capacitance": 6,
+    "worst_times_limit": {
+     "slew": 1.02,
+     "capacitance": 1.09
+    }
+   },
+   "typ": {
+    "slew": 0,
+    "capacitance": 6,
+    "worst_times_limit": {
+     "slew": 0.0,
+     "capacitance": 1.09
+    }
+   }
+  },
+  "congestion": {
+   "worst_cut_percent": 80.9,
+   "worst_cut_at_um": 767,
+   "worst_window_percent": 85.5,
+   "worst_window_at_um": [
+    598,
+    2055
+   ]
+  },
+  "floorplan": [
+   "WIDER",
+   "0"
+  ]
+ },
+ {
+  "name": "wD4",
+  "rows": 64,
+  "columns": 4,
+  "load_rows": 16,
+  "sum_accesses": 2,
+  "macro_registers": 0,
+  "core_um": [
+   291.08,
+   2716.0
+  ],
+  "core_mm2": 0.7905732799999999,
+  "macro_mm2": 0.191460416,
+  "cells_um2": 358751.5,
+  "area_um2": {
+   "activation skew": 82240.5,
+   "cell": 240067.7,
+   "clock": 1795.0,
+   "control": 5134.3,
+   "fill": 230669.3,
+   "repeaters, cell": 8.8,
+   "repeaters, control": 427.2,
+   "repeaters, sums": 81.4,
+   "repeaters, weight skew": 1132.9,
+   "sums": 2283.1,
+   "tap": 1393.3,
+   "weight skew": 25580.7
+  },
+  "instances": {
+   "activation skew": 18937.0,
+   "cell": 107486.0,
+   "clock": 1378.0,
+   "control": 2489.0,
+   "fill": 156376.0,
+   "repeaters, cell": 6.0,
+   "repeaters, control": 339.0,
+   "repeaters, sums": 63.0,
+   "repeaters, weight skew": 996.0,
+   "sums": 582.0,
+   "tap": 5238.0,
+   "weight skew": 5923.0
+  },
+  "flip_flops": {
+   "activation skew": 16640.0,
+   "cell": 15104.0,
+   "control": 976.0,
+   "sums": 384.0,
+   "weight skew": 5120.0
+  },
+  "clock_gates": {
+   "activation skew": 1828.0,
+   "cell": 2306.0,
+   "sums": 35.0,
+   "weight skew": 558.0
+  },
+  "wire_mm": {
+   "activation skew": 352.55,
+   "cell": 1474.87,
+   "clock": 293.6,
+   "control": 177.65,
+   "pins": 100.15,
+   "sum return": 13.54,
+   "sums": 126.72,
+   "sums, read lanes": 3.77,
+   "sums, write lanes": 8.12,
+   "weight bus": 592.53,
+   "weight skew": 150.18
+  },
+  "wire_mm_all": 3293.7,
+  "slow": {
+   "asked_ns": 6.2,
+   "worst_slack_ns": -0.0363,
+   "period_ns": 6.236,
+   "macro_cycle_ns": 4.675,
+   "setup_paths_over": 15,
+   "whole_clock_paths_ns": 6.236,
+   "sram_read_period_ns": 4.423,
+   "period_by_path_ns": {
+    "cell_to_cell": 6.236,
+    "weight_bus": 2.829,
+    "sum_return": 4.186,
+    "activation": 6.216,
+    "sram_write_address_select": 1.507,
+    "into_loader": 1.985,
+    "into_feeder": 2.844
+   },
+   "skew_ns": 0.6436,
+   "hold_slack_ns": 0.0354,
+   "hold_violations": 0
+  },
+  "typical": {
+   "asked_ns": 1.9,
+   "worst_slack_ns": 0.0389,
+   "period_ns": 1.953,
+   "macro_cycle_ns": 1.953,
+   "setup_paths_over": 0,
+   "whole_clock_paths_ns": 1.847,
+   "sram_read_period_ns": 1.822,
+   "period_by_path_ns": {
+    "cell_to_cell": 1.847,
+    "weight_bus": 0.848,
+    "sum_return": 1.237,
+    "activation": 1.846,
+    "sram_write_address_select": 0.526,
+    "into_loader": 0.63,
+    "into_feeder": 0.908
+   },
+   "skew_ns": 0.2295,
+   "hold_slack_ns": 0.0108,
+   "hold_violations": 0
+  },
+  "drc_violations": 0,
+  "design": "D",
+  "tracks": {
+   "metal1": 0.0,
+   "metal2": 54.13,
+   "metal3": 31.7,
+   "metal4": 43.24,
+   "metal5": 5.55,
+   "metal6": 42.15,
+   "metal7": 0.05
+  },
+  "tracks_over": 0,
+  "mapped_um2": 335041,
+  "mesh_height_um": 1918.4,
+  "triangle_um": 66.5,
+  "broken_limits": {
+   "slow": {
+    "slew": 2,
+    "capacitance": 4,
+    "worst_times_limit": {
+     "slew": 1.04,
+     "capacitance": 1.11
+    }
+   },
+   "typ": {
+    "slew": 0,
+    "capacitance": 4,
+    "worst_times_limit": {
+     "slew": 0.0,
+     "capacitance": 1.11
+    }
+   }
+  },
+  "congestion": {
+   "worst_cut_percent": 84.1,
+   "worst_cut_at_um": 1471,
+   "worst_window_percent": 96.6,
+   "worst_window_at_um": [
+    0,
+    1576
+   ]
+  },
+  "floorplan": [
+   "WIDER",
+   "11.8"
+  ]
+ },
+ {
+  "name": "wD8",
+  "rows": 64,
+  "columns": 8,
+  "load_rows": 16,
+  "sum_accesses": 2,
+  "macro_registers": 0,
+  "core_um": [
+   509.39,
+   2844.8
+  ],
+  "core_mm2": 1.449112672,
+  "macro_mm2": 0.382920832,
+  "cells_um2": 652507.3,
+  "area_um2": {
+   "activation skew": 81821.1,
+   "cell": 487980.5,
+   "clock": 4043.7,
+   "control": 5963.5,
+   "fill": 395283.7,
+   "repeaters, cell": 19.9,
+   "repeaters, control": 814.5,
+   "repeaters, sums": 31.7,
+   "repeaters, weight skew": 2045.3,
+   "sums": 4678.9,
+   "tap": 1803.5,
+   "weight skew": 65108.3
+  },
+  "instances": {
+   "activation skew": 18693.0,
+   "cell": 219709.0,
+   "clock": 2624.0,
+   "control": 4174.0,
+   "fill": 283601.0,
+   "repeaters, cell": 21.0,
+   "repeaters, control": 588.0,
+   "repeaters, sums": 23.0,
+   "repeaters, weight skew": 1762.0,
+   "sums": 1225.0,
+   "tap": 6780.0,
+   "weight skew": 15631.0
+  },
+  "flip_flops": {
+   "activation skew": 16640.0,
+   "cell": 30208.0,
+   "control": 1032.0,
+   "sums": 768.0,
+   "weight skew": 12288.0
+  },
+  "clock_gates": {
+   "activation skew": 1738.0,
+   "cell": 5620.0,
+   "sums": 61.0,
+   "weight skew": 2431.0
+  },
+  "wire_mm": {
+   "activation skew": 311.94,
+   "cell": 3714.13,
+   "clock": 481.31,
+   "control": 206.96,
+   "pins": 131.36,
+   "sum return": 20.09,
+   "sums": 232.42,
+   "sums, read lanes": 7.51,
+   "sums, write lanes": 18.52,
+   "weight bus": 883.63,
+   "weight skew": 428.48
+  },
+  "wire_mm_all": 6436.4,
+  "slow": {
+   "asked_ns": 6.2,
+   "worst_slack_ns": -0.0946,
+   "period_ns": 6.295,
+   "macro_cycle_ns": 4.675,
+   "setup_paths_over": 44,
+   "whole_clock_paths_ns": 6.295,
+   "sram_read_period_ns": 3.434,
+   "period_by_path_ns": {
+    "cell_to_cell": 6.295,
+    "weight_bus": 3.01,
+    "sum_return": 4.643,
+    "activation": 6.189,
+    "sram_write_address_select": 1.83,
+    "into_loader": 2.853,
+    "into_feeder": 2.562
+   },
+   "skew_ns": 0.798,
+   "hold_slack_ns": 0.0171,
+   "hold_violations": 0
+  },
+  "typical": {
+   "asked_ns": 1.9,
+   "worst_slack_ns": 0.0474,
+   "period_ns": 1.953,
+   "macro_cycle_ns": 1.953,
+   "setup_paths_over": 0,
+   "whole_clock_paths_ns": 1.853,
+   "sram_read_period_ns": 1.718,
+   "period_by_path_ns": {
+    "cell_to_cell": 1.853,
+    "weight_bus": 0.892,
+    "sum_return": 1.46,
+    "activation": 1.821,
+    "sram_write_address_select": 0.64,
+    "into_loader": 0.901,
+    "into_feeder": 0.876
+   },
+   "skew_ns": 0.3102,
+   "hold_slack_ns": -0.0121,
+   "hold_violations": 1
+  },
+  "drc_violations": 0,
+  "design": "D",
+  "tracks": {
+   "metal1": 0.0,
+   "metal2": 55.91,
+   "metal3": 40.7,
+   "metal4": 45.97,
+   "metal5": 8.87,
+   "metal6": 41.68,
+   "metal7": 0.13
+  },
+  "tracks_over": 0,
+  "mapped_um2": 598897,
+  "mesh_height_um": 1959.5,
+  "triangle_um": 65.1,
+  "broken_limits": {
+   "slow": {
+    "slew": 3,
+    "capacitance": 4,
+    "worst_times_limit": {
+     "slew": 1.08,
+     "capacitance": 1.14
+    }
+   },
+   "typ": {
+    "slew": 0,
+    "capacitance": 5,
+    "worst_times_limit": {
+     "slew": 0.0,
+     "capacitance": 1.14
+    }
+   }
+  },
+  "congestion": {
+   "worst_cut_percent": 81.3,
+   "worst_cut_at_um": 1881,
+   "worst_window_percent": 95.5,
+   "worst_window_at_um": [
+    0,
+    1536
+   ]
+  },
+  "floorplan": [
+   "WIDER",
+   "130"
+  ]
+ },
+ {
+  "name": "wD16",
+  "rows": 64,
+  "columns": 16,
+  "load_rows": 16,
+  "sum_accesses": 2,
+  "macro_registers": 0,
+  "core_um": [
+   951.9,
+   2962.4
+  ],
+  "core_mm2": 2.81990856,
+  "macro_mm2": 0.7658416640000002,
+  "cells_um2": 1254072.2,
+  "area_um2": {
+   "activation skew": 81046.7,
+   "cell": 976013.3,
+   "clock": 8137.7,
+   "control": 7541.4,
+   "fill": 764229.4,
+   "repeaters, cell": 159.1,
+   "repeaters, control": 1167.2,
+   "repeaters, sums": 127.4,
+   "repeaters, weight skew": 3206.1,
+   "sums": 9526.3,
+   "tap": 2570.6,
+   "weight skew": 167147.0
+  },
+  "instances": {
+   "activation skew": 18634.0,
+   "cell": 438430.0,
+   "clock": 5096.0,
+   "control": 6974.0,
+   "fill": 550744.0,
+   "repeaters, cell": 103.0,
+   "repeaters, control": 741.0,
+   "repeaters, sums": 104.0,
+   "repeaters, weight skew": 2973.0,
+   "sums": 2490.0,
+   "tap": 9664.0,
+   "weight skew": 40277.0
+  },
+  "flip_flops": {
+   "activation skew": 16640.0,
+   "cell": 60416.0,
+   "control": 1144.0,
+   "sums": 1536.0,
+   "weight skew": 32768.0
+  },
+  "clock_gates": {
+   "activation skew": 1458.0,
+   "cell": 11009.0,
+   "sums": 133.0,
+   "weight skew": 4377.0
+  },
+  "wire_mm": {
+   "activation skew": 355.23,
+   "cell": 7386.61,
+   "clock": 823.6,
+   "control": 303.74,
+   "pins": 156.78,
+   "sum return": 10.46,
+   "sums": 506.5,
+   "sums, read lanes": 15.06,
+   "sums, write lanes": 88.67,
+   "weight bus": 1448.06,
+   "weight skew": 1446.53
+  },
+  "wire_mm_all": 12541.2,
+  "slow": {
+   "asked_ns": 6.2,
+   "worst_slack_ns": -0.0995,
+   "period_ns": 6.3,
+   "macro_cycle_ns": 4.675,
+   "setup_paths_over": 111,
+   "whole_clock_paths_ns": 6.3,
+   "sram_read_period_ns": 3.15,
+   "period_by_path_ns": {
+    "cell_to_cell": 6.3,
+    "weight_bus": 2.834,
+    "sum_return": 4.722,
+    "activation": 6.231,
+    "sram_write_address_select": 1.865,
+    "into_loader": 4.35,
+    "into_feeder": 2.2
+   },
+   "skew_ns": 0.7468,
+   "hold_slack_ns": 0.0277,
+   "hold_violations": 0
+  },
+  "typical": {
+   "asked_ns": 1.9,
+   "worst_slack_ns": -0.072,
+   "period_ns": 1.972,
+   "macro_cycle_ns": 1.953,
+   "setup_paths_over": 2,
+   "whole_clock_paths_ns": 1.972,
+   "sram_read_period_ns": 1.669,
+   "period_by_path_ns": {
+    "cell_to_cell": 1.972,
+    "weight_bus": 0.846,
+    "sum_return": 1.502,
+    "activation": 1.823,
+    "sram_write_address_select": 0.756,
+    "into_loader": 1.343,
+    "into_feeder": 0.817
+   },
+   "skew_ns": 0.2531,
+   "hold_slack_ns": -0.0121,
+   "hold_violations": 6
+  },
+  "drc_violations": 0,
+  "design": "D",
+  "tracks": {
+   "metal1": 0.0,
+   "metal2": 54.59,
+   "metal3": 45.81,
+   "metal4": 40.69,
+   "metal5": 18.26,
+   "metal6": 36.01,
+   "metal7": 1.15
+  },
+  "tracks_over": 0,
+  "mapped_um2": 1154558,
+  "mesh_height_um": 2021.5,
+  "triangle_um": 63.1,
+  "broken_limits": {
+   "slow": {
+    "slew": 2,
+    "capacitance": 31,
+    "worst_times_limit": {
+     "slew": 1.04,
+     "capacitance": 1.1
+    }
+   },
+   "typ": {
+    "slew": 0,
+    "capacitance": 31,
+    "worst_times_limit": {
+     "slew": 0.0,
+     "capacitance": 1.1
+    }
+   }
+  },
+  "congestion": {
+   "worst_cut_percent": 78.9,
+   "worst_cut_at_um": 1003,
+   "worst_window_percent": 92.0,
+   "worst_window_at_um": [
+    100,
+    2254
+   ]
+  },
+  "floorplan": [
+   "WIDER",
+   "233.3"
+  ]
+ },
+ {
+  "name": "wW4",
+  "rows": 64,
+  "columns": 4,
+  "load_rows": 8,
+  "sum_accesses": 1,
+  "macro_registers": 0,
+  "core_um": [
+   296.59,
+   2195.2
+  ],
+  "core_mm2": 0.6510743679999998,
+  "macro_mm2": 0.095730208,
+  "cells_um2": 333428.9,
+  "area_um2": {
+   "activation skew": 80451.2,
+   "cell": 236474.5,
+   "clock": 1352.3,
+   "control": 4591.4,
+   "fill": 216898.5,
+   "repeaters, cell": 5.9,
+   "repeaters, control": 243.9,
+   "repeaters, weight skew": 904.7,
+   "sums": 1876.4,
+   "tap": 1014.5,
+   "weight skew": 7528.6
+  },
+  "instances": {
+   "activation skew": 18260.0,
+   "cell": 104993.0,
+   "clock": 858.0,
+   "control": 2326.0,
+   "fill": 139921.0,
+   "repeaters, cell": 7.0,
+   "repeaters, control": 204.0,
+   "repeaters, weight skew": 830.0,
+   "sums": 416.0,
+   "tap": 3814.0,
+   "weight skew": 1656.0
+  },
+  "flip_flops": {
+   "activation skew": 16640.0,
+   "cell": 15104.0,
+   "control": 874.0,
+   "sums": 384.0,
+   "weight skew": 1536.0
+  },
+  "clock_gates": {
+   "activation skew": 1363.0,
+   "cell": 1817.0,
+   "sums": 28.0,
+   "weight skew": 119.0
+  },
+  "wire_mm": {
+   "activation skew": 306.83,
+   "cell": 1173.6,
+   "clock": 207.68,
+   "control": 105.23,
+   "pins": 24.39,
+   "sum return": 5.46,
+   "sums": 52.24,
+   "sums, read lanes": 12.68,
+   "sums, write lanes": 6.17,
+   "weight bus": 457.98,
+   "weight skew": 13.26
+  },
+  "wire_mm_all": 2365.5,
+  "slow": {
+   "asked_ns": 6.2,
+   "worst_slack_ns": -0.0688,
+   "period_ns": 6.269,
+   "macro_cycle_ns": 4.675,
+   "setup_paths_over": 13,
+   "whole_clock_paths_ns": 6.269,
+   "sram_read_period_ns": 3.367,
+   "period_by_path_ns": {
+    "cell_to_cell": 6.269,
+    "weight_bus": 2.718,
+    "sum_return": 4.251,
+    "activation": 6.207,
+    "sram_write_address_select": 1.42,
+    "into_loader": 1.939,
+    "into_feeder": 2.702
+   },
+   "skew_ns": 0.4776,
+   "hold_slack_ns": 0.0474,
+   "hold_violations": 0
+  },
+  "typical": {
+   "asked_ns": 1.9,
+   "worst_slack_ns": 0.075,
+   "period_ns": 1.953,
+   "macro_cycle_ns": 1.953,
+   "setup_paths_over": 0,
+   "whole_clock_paths_ns": 1.825,
+   "sram_read_period_ns": 1.6,
+   "period_by_path_ns": {
+    "cell_to_cell": 1.825,
+    "weight_bus": 0.818,
+    "sum_return": 1.261,
+    "activation": 1.807,
+    "sram_write_address_select": 0.498,
+    "into_loader": 0.619,
+    "into_feeder": 0.827
+   },
+   "skew_ns": 0.1681,
+   "hold_slack_ns": 0.0179,
+   "hold_violations": 0
+  },
+  "drc_violations": 0,
+  "design": "W",
+  "margin": 20,
+  "tracks": {
+   "metal1": 0.0,
+   "metal2": 52.25,
+   "metal3": 30.46,
+   "metal4": 36.4,
+   "metal5": 4.46,
+   "metal6": 20.62,
+   "metal7": 0.15
+  },
+  "tracks_over": 0,
+  "mapped_um2": 317909,
+  "mesh_height_um": 1786.5,
+  "triangle_um": 71.4,
+  "broken_limits": {
+   "slow": {
+    "slew": 0,
+    "capacitance": 0,
+    "worst_times_limit": {
+     "slew": 0.0,
+     "capacitance": 0.0
+    }
+   },
+   "typ": {
+    "slew": 0,
+    "capacitance": 0,
+    "worst_times_limit": {
+     "slew": 0.0,
+     "capacitance": 0.0
+    }
+   }
+  },
+  "congestion": {
+   "worst_cut_percent": 68.8,
+   "worst_cut_at_um": 259,
+   "worst_window_percent": 84.0,
+   "worst_window_at_um": [
+    80,
+    1416
+   ]
+  },
+  "floorplan": [
+   "WIDER",
+   "16.4"
+  ]
+ },
+ {
+  "name": "wW8",
+  "rows": 64,
+  "columns": 8,
+  "load_rows": 8,
+  "sum_accesses": 1,
+  "macro_registers": 0,
+  "core_um": [
+   515.09,
+   2251.2
+  ],
+  "core_mm2": 1.1595706080000001,
+  "macro_mm2": 0.191460416,
+  "cells_um2": 593359.8,
+  "area_um2": {
+   "activation skew": 81106.1,
+   "cell": 478090.3,
+   "clock": 2670.1,
+   "control": 5352.2,
+   "fill": 365529.8,
+   "repeaters, cell": 52.1,
+   "repeaters, control": 300.3,
+   "repeaters, sums": 67.0,
+   "repeaters, weight skew": 1940.5,
+   "sums": 3796.4,
+   "tap": 1216.2,
+   "weight skew": 19984.8
+  },
+  "instances": {
+   "activation skew": 18538.0,
+   "cell": 213467.0,
+   "clock": 1604.0,
+   "control": 3843.0,
+   "fill": 279255.0,
+   "repeaters, cell": 59.0,
+   "repeaters, control": 274.0,
+   "repeaters, sums": 44.0,
+   "repeaters, weight skew": 1680.0,
+   "sums": 871.0,
+   "tap": 4572.0,
+   "weight skew": 4496.0
+  },
+  "flip_flops": {
+   "activation skew": 16640.0,
+   "cell": 30208.0,
+   "control": 926.0,
+   "sums": 768.0,
+   "weight skew": 4096.0
+  },
+  "clock_gates": {
+   "activation skew": 1531.0,
+   "cell": 4381.0,
+   "sums": 63.0,
+   "weight skew": 287.0
+  },
+  "wire_mm": {
+   "activation skew": 305.29,
+   "cell": 2704.94,
+   "clock": 341.48,
+   "control": 135.17,
+   "pins": 58.8,
+   "sum return": 5.7,
+   "sums": 117.27,
+   "sums, read lanes": 46.6,
+   "sums, write lanes": 23.62,
+   "weight bus": 1001.79,
+   "weight skew": 77.0
+  },
+  "wire_mm_all": 4817.7,
+  "slow": {
+   "asked_ns": 6.2,
+   "worst_slack_ns": -0.047,
+   "period_ns": 6.247,
+   "macro_cycle_ns": 4.675,
+   "setup_paths_over": 29,
+   "whole_clock_paths_ns": 6.247,
+   "sram_read_period_ns": 3.708,
+   "period_by_path_ns": {
+    "cell_to_cell": 6.247,
+    "weight_bus": 2.839,
+    "sum_return": 4.255,
+    "activation": 6.198,
+    "sram_write_address_select": 1.332,
+    "into_loader": 1.809,
+    "into_feeder": 2.376
+   },
+   "skew_ns": 0.5542,
+   "hold_slack_ns": 0.0559,
+   "hold_violations": 0
+  },
+  "typical": {
+   "asked_ns": 1.9,
+   "worst_slack_ns": 0.0692,
+   "period_ns": 1.953,
+   "macro_cycle_ns": 1.953,
+   "setup_paths_over": 0,
+   "whole_clock_paths_ns": 1.831,
+   "sram_read_period_ns": 1.762,
+   "period_by_path_ns": {
+    "cell_to_cell": 1.831,
+    "weight_bus": 0.857,
+    "sum_return": 1.264,
+    "activation": 1.824,
+    "sram_write_address_select": 0.482,
+    "into_loader": 0.567,
+    "into_feeder": 0.82
+   },
+   "skew_ns": 0.193,
+   "hold_slack_ns": 0.016,
+   "hold_violations": 0
+  },
+  "drc_violations": 0,
+  "design": "W",
+  "margin": 20,
+  "tracks": {
+   "metal1": 0.0,
+   "metal2": 54.93,
+   "metal3": 41.61,
+   "metal4": 42.51,
+   "metal5": 9.68,
+   "metal6": 19.15,
+   "metal7": 0.38
+  },
+  "tracks_over": 0,
+  "mapped_um2": 560452,
+  "mesh_height_um": 1813.4,
+  "triangle_um": 70.3,
+  "broken_limits": {
+   "slow": {
+    "slew": 0,
+    "capacitance": 1,
+    "worst_times_limit": {
+     "slew": 0.0,
+     "capacitance": 1.02
+    }
+   },
+   "typ": {
+    "slew": 0,
+    "capacitance": 1,
+    "worst_times_limit": {
+     "slew": 0.0,
+     "capacitance": 1.02
+    }
+   }
+  },
+  "congestion": {
+   "worst_cut_percent": 75.3,
+   "worst_cut_at_um": 259,
+   "worst_window_percent": 79.6,
+   "worst_window_at_um": [
+    439,
+    1855
+   ]
+  },
+  "floorplan": [
+   "WIDER",
+   "146.5"
+  ]
+ },
+ {
+  "name": "wW16",
+  "rows": 64,
+  "columns": 16,
+  "load_rows": 8,
+  "sum_accesses": 1,
+  "macro_registers": 0,
+  "core_um": [
+   957.41,
+   2312.8
+  ],
+  "core_mm2": 2.214297848,
+  "macro_mm2": 0.382920832,
+  "cells_um2": 1126238.7,
+  "area_um2": {
+   "activation skew": 80625.1,
+   "cell": 962447.1,
+   "clock": 4287.9,
+   "control": 6754.8,
+   "fill": 687529.1,
+   "repeaters, cell": 328.5,
+   "repeaters, control": 343.7,
+   "repeaters, sums": 197.9,
+   "repeaters, weight skew": 3292.8,
+   "sums": 7691.4,
+   "tap": 1600.3,
+   "weight skew": 60269.5
+  },
+  "instances": {
+   "activation skew": 18461.0,
+   "cell": 430609.0,
+   "clock": 3124.0,
+   "control": 6315.0,
+   "fill": 535716.0,
+   "repeaters, cell": 282.0,
+   "repeaters, control": 309.0,
+   "repeaters, sums": 138.0,
+   "repeaters, weight skew": 2790.0,
+   "sums": 1795.0,
+   "tap": 6016.0,
+   "weight skew": 13658.0
+  },
+  "flip_flops": {
+   "activation skew": 16640.0,
+   "cell": 60416.0,
+   "control": 1030.0,
+   "sums": 1536.0,
+   "weight skew": 12288.0
+  },
+  "clock_gates": {
+   "activation skew": 1363.0,
+   "cell": 9115.0,
+   "sums": 136.0,
+   "weight skew": 1030.0
+  },
+  "wire_mm": {
+   "activation skew": 387.57,
+   "cell": 5994.58,
+   "clock": 592.6,
+   "control": 164.41,
+   "pins": 74.82,
+   "sum return": 12.17,
+   "sums": 281.94,
+   "sums, read lanes": 128.48,
+   "sums, write lanes": 126.57,
+   "weight bus": 1653.56,
+   "weight skew": 304.58
+  },
+  "wire_mm_all": 9721.3,
+  "slow": {
+   "asked_ns": 6.2,
+   "worst_slack_ns": -0.0955,
+   "period_ns": 6.296,
+   "macro_cycle_ns": 4.675,
+   "setup_paths_over": 82,
+   "whole_clock_paths_ns": 6.296,
+   "sram_read_period_ns": 3.605,
+   "period_by_path_ns": {
+    "cell_to_cell": 6.296,
+    "weight_bus": 2.812,
+    "sum_return": 4.2,
+    "activation": 6.206,
+    "sram_write_address_select": 1.791,
+    "into_loader": 2.757,
+    "into_feeder": 2.247
+   },
+   "skew_ns": 0.8663,
+   "hold_slack_ns": 0.0532,
+   "hold_violations": 0
+  },
+  "typical": {
+   "asked_ns": 1.9,
+   "worst_slack_ns": 0.0395,
+   "period_ns": 1.953,
+   "macro_cycle_ns": 1.953,
+   "setup_paths_over": 0,
+   "whole_clock_paths_ns": 1.85,
+   "sram_read_period_ns": 1.821,
+   "period_by_path_ns": {
+    "cell_to_cell": 1.85,
+    "weight_bus": 0.852,
+    "sum_return": 1.255,
+    "activation": 1.824,
+    "sram_write_address_select": 0.613,
+    "into_loader": 0.829,
+    "into_feeder": 0.775
+   },
+   "skew_ns": 0.3241,
+   "hold_slack_ns": 0.0148,
+   "hold_violations": 0
+  },
+  "drc_violations": 0,
+  "design": "W",
+  "margin": 20,
+  "tracks": {
+   "metal1": 0.0,
+   "metal2": 55.69,
+   "metal3": 47.82,
+   "metal4": 41.59,
+   "metal5": 17.63,
+   "metal6": 16.43,
+   "metal7": 0.54
+  },
+  "tracks_over": 0,
+  "mapped_um2": 1059596,
+  "mesh_height_um": 1844.6,
+  "triangle_um": 69.2,
+  "broken_limits": {
+   "slow": {
+    "slew": 0,
+    "capacitance": 2,
+    "worst_times_limit": {
+     "slew": 0.0,
+     "capacitance": 1.05
+    }
+   },
+   "typ": {
+    "slew": 0,
+    "capacitance": 2,
+    "worst_times_limit": {
+     "slew": 0.0,
+     "capacitance": 1.05
+    }
+   }
+  },
+  "congestion": {
+   "worst_cut_percent": 78.2,
+   "worst_cut_at_um": 259,
+   "worst_window_percent": 76.2,
+   "worst_window_at_um": [
+    838,
+    1416
+   ]
+  },
+  "floorplan": [
+   "WIDER",
+   "267.3"
+  ]
+ },
+ {
+  "name": "wW16m30",
+  "rows": 64,
+  "columns": 16,
+  "load_rows": 8,
+  "sum_accesses": 1,
+  "macro_registers": 0,
+  "core_um": [
+   957.41,
+   2312.8
+  ],
+  "core_mm2": 2.214297848,
+  "macro_mm2": 0.382920832,
+  "cells_um2": 1128344.6,
+  "area_um2": {
+   "activation skew": 80635.5,
+   "cell": 963125.1,
+   "clock": 4297.5,
+   "control": 6754.8,
+   "fill": 685423.2,
+   "repeaters, cell": 416.6,
+   "repeaters, control": 441.8,
+   "repeaters, sums": 209.6,
+   "repeaters, weight skew": 4400.7,
+   "sums": 7692.2,
+   "tap": 1600.3,
+   "weight skew": 60370.8
+  },
+  "instances": {
+   "activation skew": 18464.0,
+   "cell": 431019.0,
+   "clock": 3130.0,
+   "control": 6315.0,
+   "fill": 535346.0,
+   "repeaters, cell": 334.0,
+   "repeaters, control": 352.0,
+   "repeaters, sums": 148.0,
+   "repeaters, weight skew": 3260.0,
+   "sums": 1796.0,
+   "tap": 6016.0,
+   "weight skew": 13699.0
+  },
+  "flip_flops": {
+   "activation skew": 16640.0,
+   "cell": 60416.0,
+   "control": 1030.0,
+   "sums": 1536.0,
+   "weight skew": 12288.0
+  },
+  "clock_gates": {
+   "activation skew": 1363.0,
+   "cell": 9116.0,
+   "sums": 136.0,
+   "weight skew": 1030.0
+  },
+  "wire_mm": {
+   "activation skew": 387.38,
+   "cell": 5995.69,
+   "clock": 593.68,
+   "control": 164.87,
+   "pins": 74.8,
+   "sum return": 11.19,
+   "sums": 281.87,
+   "sums, read lanes": 128.59,
+   "sums, write lanes": 126.58,
+   "weight bus": 1653.23,
+   "weight skew": 304.7
+  },
+  "wire_mm_all": 9722.6,
+  "slow": {
+   "asked_ns": 6.2,
+   "worst_slack_ns": -0.0912,
+   "period_ns": 6.291,
+   "macro_cycle_ns": 4.675,
+   "setup_paths_over": 70,
+   "whole_clock_paths_ns": 6.291,
+   "sram_read_period_ns": 3.58,
+   "period_by_path_ns": {
+    "cell_to_cell": 6.291,
+    "weight_bus": 2.682,
+    "sum_return": 4.239,
+    "activation": 6.163,
+    "sram_write_address_select": 1.842,
+    "into_loader": 2.57,
+    "into_feeder": 2.067
+   },
+   "skew_ns": 0.8953,
+   "hold_slack_ns": 0.0496,
+   "hold_violations": 0
+  },
+  "typical": {
+   "asked_ns": 1.9,
+   "worst_slack_ns": 0.0449,
+   "period_ns": 1.953,
+   "macro_cycle_ns": 1.953,
+   "setup_paths_over": 0,
+   "whole_clock_paths_ns": 1.841,
+   "sram_read_period_ns": 1.81,
+   "period_by_path_ns": {
+    "cell_to_cell": 1.841,
+    "weight_bus": 0.819,
+    "sum_return": 1.253,
+    "activation": 1.808,
+    "sram_write_address_select": 0.654,
+    "into_loader": 0.804,
+    "into_feeder": 0.736
+   },
+   "skew_ns": 0.3352,
+   "hold_slack_ns": 0.0209,
+   "hold_violations": 0
+  },
+  "drc_violations": 0,
+  "design": "W",
+  "margin": 30,
+  "tracks": {
+   "metal1": 0.0,
+   "metal2": 55.87,
+   "metal3": 47.81,
+   "metal4": 41.34,
+   "metal5": 17.68,
+   "metal6": 16.54,
+   "metal7": 0.52
+  },
+  "tracks_over": 0,
+  "mapped_um2": 1059596,
+  "mesh_height_um": 1844.6,
+  "triangle_um": 69.2,
+  "broken_limits": {
+   "slow": {
+    "slew": 0,
+    "capacitance": 0,
+    "worst_times_limit": {
+     "slew": 0.0,
+     "capacitance": 0.0
+    }
+   },
+   "typ": {
+    "slew": 0,
+    "capacitance": 0,
+    "worst_times_limit": {
+     "slew": 0.0,
+     "capacitance": 0.0
+    }
+   }
+  },
+  "congestion": {
+   "worst_cut_percent": 78.2,
+   "worst_cut_at_um": 259,
+   "worst_window_percent": 76.4,
+   "worst_window_at_um": [
+    519,
+    1576
+   ]
+  },
+  "floorplan": [
+   "WIDER",
+   "267.3"
+  ]
+ },
+ {
+  "name": "wD16m30",
+  "rows": 64,
+  "columns": 16,
+  "load_rows": 16,
+  "sum_accesses": 2,
+  "macro_registers": 0,
+  "core_um": [
+   951.9,
+   2962.4
+  ],
+  "core_mm2": 2.81990856,
+  "macro_mm2": 0.7658416640000002,
+  "cells_um2": 1257533.9,
+  "area_um2": {
+   "activation skew": 81114.8,
+   "cell": 976761.8,
+   "clock": 8196.8,
+   "control": 7541.4,
+   "fill": 760767.7,
+   "repeaters, cell": 274.2,
+   "repeaters, control": 1213.8,
+   "repeaters, sums": 1000.2,
+   "repeaters, weight skew": 4229.7,
+   "sums": 9568.3,
+   "tap": 2570.6,
+   "weight skew": 167632.9
+  },
+  "instances": {
+   "activation skew": 18668.0,
+   "cell": 438853.0,
+   "clock": 5092.0,
+   "control": 6974.0,
+   "fill": 550372.0,
+   "repeaters, cell": 140.0,
+   "repeaters, control": 838.0,
+   "repeaters, sums": 367.0,
+   "repeaters, weight skew": 3482.0,
+   "sums": 2511.0,
+   "tap": 9664.0,
+   "weight skew": 40595.0
+  },
+  "flip_flops": {
+   "activation skew": 16640.0,
+   "cell": 60416.0,
+   "control": 1144.0,
+   "sums": 1536.0,
+   "weight skew": 32768.0
+  },
+  "clock_gates": {
+   "activation skew": 1458.0,
+   "cell": 11009.0,
+   "sums": 133.0,
+   "weight skew": 4373.0
+  },
+  "wire_mm": {
+   "activation skew": 359.33,
+   "cell": 7392.53,
+   "clock": 824.83,
+   "control": 299.3,
+   "pins": 154.7,
+   "sum return": 10.47,
+   "sums": 512.35,
+   "sums, read lanes": 15.05,
+   "sums, write lanes": 88.99,
+   "weight bus": 1446.94,
+   "weight skew": 1448.68
+  },
+  "wire_mm_all": 12553.2,
+  "slow": {
+   "asked_ns": 6.2,
+   "worst_slack_ns": -0.1613,
+   "period_ns": 6.361,
+   "macro_cycle_ns": 4.675,
+   "setup_paths_over": 117,
+   "whole_clock_paths_ns": 6.361,
+   "sram_read_period_ns": 3.157,
+   "period_by_path_ns": {
+    "cell_to_cell": 6.361,
+    "weight_bus": 2.592,
+    "sum_return": 4.691,
+    "activation": 6.242,
+    "sram_write_address_select": 1.765,
+    "into_loader": 4.539,
+    "into_feeder": 2.097
+   },
+   "skew_ns": 0.668,
+   "hold_slack_ns": -0.0218,
+   "hold_violations": 2
+  },
+  "typical": {
+   "asked_ns": 1.9,
+   "worst_slack_ns": -0.0743,
+   "period_ns": 1.974,
+   "macro_cycle_ns": 1.953,
+   "setup_paths_over": 4,
+   "whole_clock_paths_ns": 1.974,
+   "sram_read_period_ns": 1.674,
+   "period_by_path_ns": {
+    "cell_to_cell": 1.974,
+    "weight_bus": 0.788,
+    "sum_return": 1.512,
+    "activation": 1.833,
+    "sram_write_address_select": 0.654,
+    "into_loader": 1.351,
+    "into_feeder": 0.764
+   },
+   "skew_ns": 0.2519,
+   "hold_slack_ns": -0.0123,
+   "hold_violations": 9
+  },
+  "drc_violations": 0,
+  "design": "D",
+  "margin": 30,
+  "tracks": {
+   "metal1": 0.0,
+   "metal2": 55.11,
+   "metal3": 45.86,
+   "metal4": 40.72,
+   "metal5": 18.33,
+   "metal6": 35.61,
+   "metal7": 1.16
+  },
+  "tracks_over": 0,
+  "mapped_um2": 1154558,
+  "mesh_height_um": 2021.5,
+  "triangle_um": 63.1,
+  "broken_limits": {
+   "slow": {
+    "slew": 0,
+    "capacitance": 0,
+    "worst_times_limit": {
+     "slew": 0.0,
+     "capacitance": 0.0
+    }
+   },
+   "typ": {
+    "slew": 0,
+    "capacitance": 0,
+    "worst_times_limit": {
+     "slew": 0.0,
+     "capacitance": 0.0
+    }
+   }
+  },
+  "congestion": {
+   "worst_cut_percent": 78.8,
+   "worst_cut_at_um": 1003,
+   "worst_window_percent": 92.2,
+   "worst_window_at_um": [
+    120,
+    2234
+   ]
+  },
+  "floorplan": [
+   "WIDER",
+   "233.3"
+  ]
+ }
+]

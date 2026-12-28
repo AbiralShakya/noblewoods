@@ -1,0 +1,5139 @@
+{
+ "label": "simulation, areas analytical estimates",
+ "areas": {
+  "A": {
+   "mxu": 516.9596286212554,
+   "vpu": 68.420987392,
+   "local": 24.504357504,
+   "sram": 171.530502528,
+   "controller": 41.739553152,
+   "used": 823.3638333572555,
+   "local_bytes_per_clock": 2048.0,
+   "buffer_kib": 512,
+   "bus": {
+    "lanes": 27168,
+    "ratio": 2,
+    "raw_bytes_per_clock": 6792.0,
+    "silicon_mm2": 0.3902411519999999,
+    "tracks_mm2": 157.57440000000003,
+    "core_ghz": 0.16597620565115787,
+    "pj_per_bit_at_core_clock": 0.44087889322240814
+   }
+  },
+  "D": {
+   "mxu": 563.6821453730099,
+   "vpu": 171.05246848000002,
+   "local": 24.504357504,
+   "sram": 24.504357504,
+   "controller": 41.739553152,
+   "used": 825.6916861730099,
+   "local_bytes_per_clock": 4096.0,
+   "buffer_kib": 768,
+   "bus": {
+    "lanes": 27168,
+    "ratio": 2,
+    "raw_bytes_per_clock": 6792.0,
+    "silicon_mm2": 0.3902411519999999,
+    "tracks_mm2": 157.57440000000003,
+    "core_ghz": 0.16597620565115787,
+    "pj_per_bit_at_core_clock": 0.44087889322240814
+   }
+  },
+  "D, 640 KiB": {
+   "mxu": 554.2694628229822,
+   "vpu": 171.05246848000002,
+   "local": 24.504357504,
+   "sram": 24.504357504,
+   "controller": 41.739553152,
+   "used": 816.2790036229821,
+   "local_bytes_per_clock": 4096.0,
+   "buffer_kib": 640,
+   "bus": {
+    "lanes": 27168,
+    "ratio": 2,
+    "raw_bytes_per_clock": 6792.0,
+    "silicon_mm2": 0.3902411519999999,
+    "tracks_mm2": 157.57440000000003,
+    "core_ghz": 0.16597620565115787,
+    "pj_per_bit_at_core_clock": 0.44087889322240814
+   }
+  },
+  "D, the file as it is": {
+   "mxu": 544.8567802729544,
+   "vpu": 171.05246848000002,
+   "local": 24.504357504,
+   "sram": 24.504357504,
+   "controller": 41.739553152,
+   "used": 806.8663210729544,
+   "local_bytes_per_clock": 4096.0,
+   "buffer_kib": 512,
+   "bus": {
+    "lanes": 27168,
+    "ratio": 2,
+    "raw_bytes_per_clock": 6792.0,
+    "silicon_mm2": 0.3902411519999999,
+    "tracks_mm2": 157.57440000000003,
+    "core_ghz": 0.16597620565115787,
+    "pj_per_bit_at_core_clock": 0.44087889322240814
+   }
+  },
+  "A, 256 KiB": {
+   "mxu": 498.13426352119995,
+   "vpu": 68.420987392,
+   "local": 24.504357504,
+   "sram": 171.530502528,
+   "controller": 41.739553152,
+   "used": 804.5384682572001,
+   "local_bytes_per_clock": 2048.0,
+   "buffer_kib": 256,
+   "bus": {
+    "lanes": 27168,
+    "ratio": 2,
+    "raw_bytes_per_clock": 6792.0,
+    "silicon_mm2": 0.3902411519999999,
+    "tracks_mm2": 157.57440000000003,
+    "core_ghz": 0.16597620565115787,
+    "pj_per_bit_at_core_clock": 0.44087889322240814
+   }
+  },
+  "D, 256 KiB": {
+   "mxu": 526.0314151728988,
+   "vpu": 171.05246848000002,
+   "local": 24.504357504,
+   "sram": 24.504357504,
+   "controller": 41.739553152,
+   "used": 788.0409559728987,
+   "local_bytes_per_clock": 4096.0,
+   "buffer_kib": 256,
+   "bus": {
+    "lanes": 27168,
+    "ratio": 2,
+    "raw_bytes_per_clock": 6792.0,
+    "silicon_mm2": 0.3902411519999999,
+    "tracks_mm2": 157.57440000000003,
+    "core_ghz": 0.16597620565115787,
+    "pj_per_bit_at_core_clock": 0.44087889322240814
+   }
+  },
+  "D + bus": {
+   "mxu": 582.5075104730654,
+   "vpu": 162.499845056,
+   "local": 24.504357504,
+   "sram": 24.504357504,
+   "controller": 41.739553152,
+   "used": 835.9644278490653,
+   "local_bytes_per_clock": 4096.0,
+   "buffer_kib": 1024,
+   "bus": {
+    "lanes": 27168,
+    "ratio": 3,
+    "raw_bytes_per_clock": 10188.0,
+    "silicon_mm2": 0.3902411519999999,
+    "tracks_mm2": 157.57440000000003,
+    "core_ghz": 0.16597620565115787,
+    "pj_per_bit_at_core_clock": 0.44087889322240814
+   }
+  },
+  "D + bus, 1 MiB shared": {
+   "mxu": 582.5075104730654,
+   "vpu": 171.05246848000002,
+   "local": 24.504357504,
+   "sram": 12.252178752,
+   "controller": 41.739553152,
+   "used": 832.2648725210653,
+   "local_bytes_per_clock": 4096.0,
+   "buffer_kib": 1024,
+   "bus": {
+    "lanes": 27168,
+    "ratio": 3,
+    "raw_bytes_per_clock": 10188.0,
+    "silicon_mm2": 0.3902411519999999,
+    "tracks_mm2": 157.57440000000003,
+    "core_ghz": 0.16597620565115787,
+    "pj_per_bit_at_core_clock": 0.44087889322240814
+   }
+  },
+  "D + bus, 768 KiB": {
+   "mxu": 563.6821453730099,
+   "vpu": 171.05246848000002,
+   "local": 24.504357504,
+   "sram": 24.504357504,
+   "controller": 41.739553152,
+   "used": 825.6916861730099,
+   "local_bytes_per_clock": 4096.0,
+   "buffer_kib": 768,
+   "bus": {
+    "lanes": 27168,
+    "ratio": 3,
+    "raw_bytes_per_clock": 10188.0,
+    "silicon_mm2": 0.3902411519999999,
+    "tracks_mm2": 157.57440000000003,
+    "core_ghz": 0.16597620565115787,
+    "pj_per_bit_at_core_clock": 0.44087889322240814
+   }
+  },
+  "bus 1536": {
+   "mxu": 582.5075104730654,
+   "vpu": 162.499845056,
+   "local": 24.504357504,
+   "sram": 24.504357504,
+   "controller": 41.525816832,
+   "used": 835.7506915290653,
+   "local_bytes_per_clock": 4096.0,
+   "buffer_kib": 1024,
+   "bus": {
+    "lanes": 12288,
+    "ratio": 2,
+    "raw_bytes_per_clock": 3072.0,
+    "silicon_mm2": 0.17650483199999997,
+    "tracks_mm2": 71.27040000000002,
+    "core_ghz": 0.16597620565115787,
+    "pj_per_bit_at_core_clock": 0.44087889322240814
+   }
+  },
+  "bus 2048": {
+   "mxu": 582.5075104730654,
+   "vpu": 162.499845056,
+   "local": 24.504357504,
+   "sram": 24.504357504,
+   "controller": 41.584651775999994,
+   "used": 835.8095264730653,
+   "local_bytes_per_clock": 4096.0,
+   "buffer_kib": 1024,
+   "bus": {
+    "lanes": 16384,
+    "ratio": 2,
+    "raw_bytes_per_clock": 4096.0,
+    "silicon_mm2": 0.23533977599999995,
+    "tracks_mm2": 95.02720000000002,
+    "core_ghz": 0.16597620565115787,
+    "pj_per_bit_at_core_clock": 0.44087889322240814
+   }
+  },
+  "bus 2720": {
+   "mxu": 582.5075104730654,
+   "vpu": 162.499845056,
+   "local": 24.504357504,
+   "sram": 24.504357504,
+   "controller": 41.66187264,
+   "used": 835.8867473370653,
+   "local_bytes_per_clock": 4096.0,
+   "buffer_kib": 1024,
+   "bus": {
+    "lanes": 21760,
+    "ratio": 2,
+    "raw_bytes_per_clock": 5440.0,
+    "silicon_mm2": 0.31256063999999995,
+    "tracks_mm2": 126.20800000000003,
+    "core_ghz": 0.16597620565115787,
+    "pj_per_bit_at_core_clock": 0.44087889322240814
+   }
+  },
+  "bus 3396": {
+   "mxu": 582.5075104730654,
+   "vpu": 162.499845056,
+   "local": 24.504357504,
+   "sram": 24.504357504,
+   "controller": 41.739553152,
+   "used": 835.9644278490653,
+   "local_bytes_per_clock": 4096.0,
+   "buffer_kib": 1024,
+   "bus": {
+    "lanes": 27168,
+    "ratio": 2,
+    "raw_bytes_per_clock": 6792.0,
+    "silicon_mm2": 0.3902411519999999,
+    "tracks_mm2": 157.57440000000003,
+    "core_ghz": 0.16597620565115787,
+    "pj_per_bit_at_core_clock": 0.44087889322240814
+   }
+  },
+  "bus 4096": {
+   "mxu": 582.5075104730654,
+   "vpu": 162.499845056,
+   "local": 24.504357504,
+   "sram": 24.504357504,
+   "controller": 41.819991552,
+   "used": 836.0448662490653,
+   "local_bytes_per_clock": 4096.0,
+   "buffer_kib": 1024,
+   "bus": {
+    "lanes": 32768,
+    "ratio": 2,
+    "raw_bytes_per_clock": 8192.0,
+    "silicon_mm2": 0.4706795519999999,
+    "tracks_mm2": 190.05440000000004,
+    "core_ghz": 0.16597620565115787,
+    "pj_per_bit_at_core_clock": 0.44087889322240814
+   }
+  },
+  "bus 4608": {
+   "mxu": 582.5075104730654,
+   "vpu": 162.499845056,
+   "local": 24.504357504,
+   "sram": 24.504357504,
+   "controller": 41.878826495999995,
+   "used": 836.1037011930653,
+   "local_bytes_per_clock": 4096.0,
+   "buffer_kib": 1024,
+   "bus": {
+    "lanes": 36864,
+    "ratio": 2,
+    "raw_bytes_per_clock": 9216.0,
+    "silicon_mm2": 0.5295144959999999,
+    "tracks_mm2": 213.81120000000004,
+    "core_ghz": 0.16597620565115787,
+    "pj_per_bit_at_core_clock": 0.44087889322240814
+   }
+  },
+  "bus 5120": {
+   "mxu": 582.5075104730654,
+   "vpu": 162.499845056,
+   "local": 24.504357504,
+   "sram": 24.504357504,
+   "controller": 41.93766144,
+   "used": 836.1625361370653,
+   "local_bytes_per_clock": 4096.0,
+   "buffer_kib": 1024,
+   "bus": {
+    "lanes": 40960,
+    "ratio": 2,
+    "raw_bytes_per_clock": 10240.0,
+    "silicon_mm2": 0.5883494399999999,
+    "tracks_mm2": 237.56800000000004,
+    "core_ghz": 0.16597620565115787,
+    "pj_per_bit_at_core_clock": 0.44087889322240814
+   }
+  },
+  "bus 6144": {
+   "mxu": 582.5075104730654,
+   "vpu": 162.499845056,
+   "local": 24.504357504,
+   "sram": 24.504357504,
+   "controller": 42.055331327999994,
+   "used": 836.2802060250654,
+   "local_bytes_per_clock": 4096.0,
+   "buffer_kib": 1024,
+   "bus": {
+    "lanes": 49152,
+    "ratio": 2,
+    "raw_bytes_per_clock": 12288.0,
+    "silicon_mm2": 0.7060193279999999,
+    "tracks_mm2": 285.0816000000001,
+    "core_ghz": 0.16597620565115787,
+    "pj_per_bit_at_core_clock": 0.44087889322240814
+   }
+  }
+ },
+ "points": {
+  "A, 256 KiB|muse_glimmer_30b|decode|16|accelforge": {
+   "tokens": 16.0,
+   "step_s": 0.15557359599825887,
+   "energy_j": 8.676443329184961,
+   "idle_w": 31.03845023071199,
+   "mapper": "accelforge",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0,
+   "bus_j": 0.1344870984026086
+  },
+  "A, 256 KiB|muse_glimmer_30b|decode|16|analytic": {
+   "tokens": 16.0,
+   "step_s": 0.19270974959695503,
+   "energy_j": 9.464921593026059,
+   "idle_w": 30.343750006507435,
+   "mapper": "analytic",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0,
+   "bus_j": 0.12454212966317044
+  },
+  "A, 256 KiB|qwen3_8b|decode|16|accelforge": {
+   "tokens": 16.0,
+   "step_s": 0.06131187284948825,
+   "energy_j": 3.8722203478640127,
+   "idle_w": 31.673774319874678,
+   "mapper": "accelforge",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0,
+   "bus_j": 0.07687356085688034
+  },
+  "A, 256 KiB|qwen3_8b|decode|16|analytic": {
+   "tokens": 16.0,
+   "step_s": 0.07082680006474809,
+   "energy_j": 3.9640592096229326,
+   "idle_w": 30.692787503630356,
+   "mapper": "analytic",
+   "experts_s": 0,
+   "refresh_s": 0.0004819704195120784,
+   "bus_bound_s": 0,
+   "bus_j": 0.07687356085688034
+  },
+  "A, 256 KiB|qwen4_35b_a3b|decode|16|accelforge": {
+   "tokens": 16.0,
+   "step_s": 0.05234912322748636,
+   "energy_j": 2.9886600954756912,
+   "idle_w": 30.988250155552407,
+   "mapper": "accelforge",
+   "experts_s": 0.020144833863185923,
+   "refresh_s": 0.0011333777468864187,
+   "bus_bound_s": 1.2289723421637776e-05,
+   "bus_j": 0.07987681281518877
+  },
+  "A, 256 KiB|qwen4_35b_a3b|decode|16|analytic": {
+   "tokens": 16.0,
+   "step_s": 0.05325270217375341,
+   "energy_j": 2.9877336329677657,
+   "idle_w": 30.845092138834822,
+   "mapper": "analytic",
+   "experts_s": 0.020144833863185923,
+   "refresh_s": 0.00113677137429139,
+   "bus_bound_s": 1.2289723421637776e-05,
+   "bus_j": 0.07934562302131667
+  },
+  "A, 256 KiB|qwen4_35b_a3b|decode|1|accelforge": {
+   "tokens": 1.0,
+   "step_s": 0.008792819306375778,
+   "energy_j": 0.5275156676817395,
+   "idle_w": 31.847558930347855,
+   "mapper": "accelforge",
+   "experts_s": 0.00163017269371979,
+   "refresh_s": 0.00025278733244464563,
+   "bus_bound_s": 0,
+   "bus_j": 0.01506379023680773
+  },
+  "A, 256 KiB|qwen4_35b_a3b|decode|1|analytic": {
+   "tokens": 1.0,
+   "step_s": 0.008807304835743605,
+   "energy_j": 0.527542589647,
+   "idle_w": 31.83479874320508,
+   "mapper": "analytic",
+   "experts_s": 0.0016344508317365654,
+   "refresh_s": 0.00025459174785705,
+   "bus_bound_s": 0,
+   "bus_j": 0.01506379023680773
+  },
+  "A, 256 KiB|qwen4_35b_a3b|decode|64|accelforge": {
+   "tokens": 64.0,
+   "step_s": 0.1707074896596381,
+   "energy_j": 8.944094735285391,
+   "idle_w": 30.53947518300671,
+   "mapper": "accelforge",
+   "experts_s": 0.043704777616198,
+   "refresh_s": 0.002492169932465258,
+   "bus_bound_s": 4.786645452459021e-05,
+   "bus_j": 0.1891421495084091
+  },
+  "A, 256 KiB|qwen4_35b_a3b|decode|64|analytic": {
+   "tokens": 64.0,
+   "step_s": 0.17440114486029334,
+   "energy_j": 8.985418592177822,
+   "idle_w": 30.432342808322595,
+   "mapper": "analytic",
+   "experts_s": 0.043704777616198,
+   "refresh_s": 0.002510241990257893,
+   "bus_bound_s": 4.786645452459021e-05,
+   "bus_j": 0.18701739033292095
+  },
+  "A|muse_glimmer_30b|decode|16|accelforge": {
+   "tokens": 16.0,
+   "step_s": 0.15557359599825887,
+   "energy_j": 8.693943623410203,
+   "idle_w": 31.150685326273848,
+   "mapper": "accelforge",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0,
+   "bus_j": 0.1344870984026086
+  },
+  "A|muse_glimmer_30b|decode|16|analytic": {
+   "tokens": 16.0,
+   "step_s": 0.19270974959695503,
+   "energy_j": 9.481100166798122,
+   "idle_w": 30.427508639353608,
+   "mapper": "analytic",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0,
+   "bus_j": 0.12454212966317044
+  },
+  "A|muse_glimmer_30b|decode|1|accelforge": {
+   "tokens": 1.0,
+   "step_s": 0.04585748674218062,
+   "energy_j": 3.2762454484479937,
+   "idle_w": 32.84909983804962,
+   "mapper": "accelforge",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0,
+   "bus_j": 0.11764532930413721
+  },
+  "A|muse_glimmer_30b|decode|1|analytic": {
+   "tokens": 1.0,
+   "step_s": 0.04146491103678446,
+   "energy_j": 3.0623387261902684,
+   "idle_w": 32.94279656548825,
+   "mapper": "analytic",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0,
+   "bus_j": 0.11510746002070324
+  },
+  "A|muse_glimmer_30b|decode|64|accelforge": {
+   "tokens": 64.0,
+   "step_s": 0.6189617240140787,
+   "energy_j": 31.344035541837986,
+   "idle_w": 31.051222567474674,
+   "mapper": "accelforge",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0,
+   "bus_j": 0.1949814903845265
+  },
+  "A|muse_glimmer_30b|decode|64|analytic": {
+   "tokens": 64.0,
+   "step_s": 0.7699990789810941,
+   "energy_j": 34.81846792205566,
+   "idle_w": 30.41943297839448,
+   "mapper": "analytic",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0,
+   "bus_j": 0.15520161542677346
+  },
+  "A|muse_glimmer_30b|prefill|1|accelforge": {
+   "tokens": 4096.0,
+   "step_s": 44.077899469340736,
+   "energy_j": 2025.7634469101388,
+   "idle_w": 30.69652626294854,
+   "mapper": "accelforge",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 6.046022522120142e-05,
+   "bus_j": 7.05417994693521
+  },
+  "A|muse_glimmer_30b|prefill|1|analytic": {
+   "tokens": 4096.0,
+   "step_s": 45.54072748822902,
+   "energy_j": 1969.0361928120208,
+   "idle_w": 30.422474190672048,
+   "mapper": "analytic",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 6.046022522120142e-05,
+   "bus_j": 0.34406805188145073
+  },
+  "A|qwen3_8b|decode|16|accelforge": {
+   "tokens": 16.0,
+   "step_s": 0.06131187284948825,
+   "energy_j": 3.8807175671788126,
+   "idle_w": 31.812051990502827,
+   "mapper": "accelforge",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0,
+   "bus_j": 0.07687356085688034
+  },
+  "A|qwen3_8b|decode|16|analytic": {
+   "tokens": 16.0,
+   "step_s": 0.07034482964523606,
+   "energy_j": 3.957192118991515,
+   "idle_w": 30.80777166928255,
+   "mapper": "analytic",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0,
+   "bus_j": 0.07687356085688034
+  },
+  "A|qwen3_8b|decode|1|accelforge": {
+   "tokens": 1.0,
+   "step_s": 0.01498577590486645,
+   "energy_j": 1.0430512060120518,
+   "idle_w": 32.67354225131505,
+   "mapper": "accelforge",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0,
+   "bus_j": 0.03544688002257337
+  },
+  "A|qwen3_8b|decode|1|analytic": {
+   "tokens": 1.0,
+   "step_s": 0.013120477913577516,
+   "energy_j": 0.9629684756897009,
+   "idle_w": 32.79383356820538,
+   "mapper": "analytic",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0,
+   "bus_j": 0.03544688002257337
+  },
+  "A|qwen3_8b|decode|64|accelforge": {
+   "tokens": 64.0,
+   "step_s": 0.2376043319961854,
+   "energy_j": 14.298712484643074,
+   "idle_w": 31.781868037761267,
+   "mapper": "accelforge",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0,
+   "bus_j": 0.2098132564789403
+  },
+  "A|qwen3_8b|decode|64|analytic": {
+   "tokens": 64.0,
+   "step_s": 0.2807987517423337,
+   "energy_j": 14.924252117604802,
+   "idle_w": 30.794563748301105,
+   "mapper": "analytic",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0,
+   "bus_j": 0.2098132564789403
+  },
+  "A|qwen3_8b|prefill|1|accelforge": {
+   "tokens": 4096.0,
+   "step_s": 12.391912489200305,
+   "energy_j": 625.0090062919211,
+   "idle_w": 31.098099860732045,
+   "mapper": "accelforge",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 3.7206292443816256e-05,
+   "bus_j": 3.188574958873041
+  },
+  "A|qwen3_8b|prefill|1|analytic": {
+   "tokens": 4096.0,
+   "step_s": 13.772574612807992,
+   "energy_j": 612.4593265596883,
+   "idle_w": 30.438596635916706,
+   "mapper": "analytic",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 3.7206292443816256e-05,
+   "bus_j": 0.14137857989687108
+  },
+  "A|qwen4_35b_a3b|decode|16|accelforge": {
+   "tokens": 16.0,
+   "step_s": 0.05121574548060004,
+   "energy_j": 2.961794555638415,
+   "idle_w": 31.15747764194252,
+   "mapper": "accelforge",
+   "experts_s": 0.01901431597830879,
+   "refresh_s": 0,
+   "bus_bound_s": 1.2289723421637776e-05,
+   "bus_j": 0.07987681281518877
+  },
+  "A|qwen4_35b_a3b|decode|16|analytic": {
+   "tokens": 16.0,
+   "step_s": 0.05211593079946204,
+   "energy_j": 2.960548368068229,
+   "idle_w": 31.004231780857175,
+   "mapper": "analytic",
+   "experts_s": 0.01901431597830879,
+   "refresh_s": 0,
+   "bus_bound_s": 1.2289723421637776e-05,
+   "bus_j": 0.07934562302131667
+  },
+  "A|qwen4_35b_a3b|decode|1|accelforge": {
+   "tokens": 1.0,
+   "step_s": 0.008540031973931106,
+   "energy_j": 0.5214096704985306,
+   "idle_w": 32.08632968405501,
+   "mapper": "accelforge",
+   "experts_s": 0.0015439301212595588,
+   "refresh_s": 0,
+   "bus_bound_s": 0,
+   "bus_j": 0.01506379023680773
+  },
+  "A|qwen4_35b_a3b|decode|1|analytic": {
+   "tokens": 1.0,
+   "step_s": 0.008552713087886599,
+   "energy_j": 0.5214355699514219,
+   "idle_w": 32.07557686766161,
+   "mapper": "analytic",
+   "experts_s": 0.0015484268275543973,
+   "refresh_s": 0,
+   "bus_bound_s": 0,
+   "bus_j": 0.01506379023680773
+  },
+  "A|qwen4_35b_a3b|decode|64|accelforge": {
+   "tokens": 64.0,
+   "step_s": 0.168215319727173,
+   "energy_j": 8.888146695974385,
+   "idle_w": 30.66469933771785,
+   "mapper": "accelforge",
+   "experts_s": 0.041224728522308796,
+   "refresh_s": 0,
+   "bus_bound_s": 4.786645452459021e-05,
+   "bus_j": 0.1891421495084091
+  },
+  "A|qwen4_35b_a3b|decode|64|analytic": {
+   "tokens": 64.0,
+   "step_s": 0.1718909028700355,
+   "energy_j": 8.92852426495869,
+   "idle_w": 30.55107383002664,
+   "mapper": "analytic",
+   "experts_s": 0.041224728522308796,
+   "refresh_s": 0,
+   "bus_bound_s": 4.786645452459021e-05,
+   "bus_j": 0.18701739033292095
+  },
+  "A|qwen4_35b_a3b|prefill|1|accelforge": {
+   "tokens": 4096.0,
+   "step_s": 4.149111913367371,
+   "energy_j": 228.22156607864443,
+   "idle_w": 31.592352287087248,
+   "mapper": "accelforge",
+   "experts_s": 1.0059538135001849,
+   "refresh_s": 0,
+   "bus_bound_s": 0.003525586883211311,
+   "bus_j": 1.3917049996673747
+  },
+  "A|qwen4_35b_a3b|prefill|1|analytic": {
+   "tokens": 4096.0,
+   "step_s": 6.298356245274652,
+   "energy_j": 280.74645187254737,
+   "idle_w": 30.507793437536982,
+   "mapper": "analytic",
+   "experts_s": 1.6011244840795085,
+   "refresh_s": 0,
+   "bus_bound_s": 0.003525586883211311,
+   "bus_j": 0.4247946504962762
+  },
+  "D + bus, 1 MiB shared|muse_glimmer_30b|decode|16|accelforge": {
+   "tokens": 16.0,
+   "step_s": 0.09871274904682738,
+   "energy_j": 7.382366739232811,
+   "idle_w": 33.57526394331526,
+   "mapper": "accelforge",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0,
+   "bus_j": 0.1570842349283151
+  },
+  "D + bus, 1 MiB shared|muse_glimmer_30b|decode|16|analytic": {
+   "tokens": 16.0,
+   "step_s": 0.09855712393070785,
+   "energy_j": 6.912819033370167,
+   "idle_w": 33.11869488578788,
+   "mapper": "analytic",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0,
+   "bus_j": 0.1267505874694939
+  },
+  "D + bus, 1 MiB shared|muse_glimmer_30b|decode|1|analytic": {
+   "tokens": 1.0,
+   "step_s": 0.02182545577200109,
+   "energy_j": 2.1704360493389943,
+   "idle_w": 33.61718431490928,
+   "mapper": "analytic",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0.011265394151639884,
+   "bus_j": 0.11704096498272429
+  },
+  "D + bus, 1 MiB shared|muse_glimmer_30b|decode|64|analytic": {
+   "tokens": 64.0,
+   "step_s": 0.39306696454714224,
+   "energy_j": 24.500073420422908,
+   "idle_w": 33.10922377365782,
+   "mapper": "analytic",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0,
+   "bus_j": 0.15941978023422865
+  },
+  "D + bus, 1 MiB shared|muse_glimmer_30b|prefill|1|analytic": {
+   "tokens": 4096.0,
+   "step_s": 23.07720756872229,
+   "energy_j": 1351.2207961320223,
+   "idle_w": 33.1504802129957,
+   "mapper": "analytic",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0.0010350390199632509,
+   "bus_j": 0.34870271723861834
+  },
+  "D + bus, 1 MiB shared|qwen3_8b|decode|16|accelforge": {
+   "tokens": 16.0,
+   "step_s": 0.03933292150932674,
+   "energy_j": 3.1561751730337737,
+   "idle_w": 33.529522801820605,
+   "mapper": "accelforge",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0,
+   "bus_j": 0.07825377685017411
+  },
+  "D + bus, 1 MiB shared|qwen3_8b|decode|16|analytic": {
+   "tokens": 16.0,
+   "step_s": 0.03463252312213197,
+   "energy_j": 2.860347531611027,
+   "idle_w": 33.070960441056606,
+   "mapper": "analytic",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0,
+   "bus_j": 0.07825377685017411
+  },
+  "D + bus, 1 MiB shared|qwen3_8b|decode|1|analytic": {
+   "tokens": 1.0,
+   "step_s": 0.007181840626917303,
+   "energy_j": 0.6958212113343551,
+   "idle_w": 33.29598157989804,
+   "mapper": "analytic",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0.00045983104807188784,
+   "bus_j": 0.03603943495756001
+  },
+  "D + bus, 1 MiB shared|qwen3_8b|decode|64|analytic": {
+   "tokens": 64.0,
+   "step_s": 0.13802644194331865,
+   "energy_j": 10.526275147924936,
+   "idle_w": 33.04544748608388,
+   "mapper": "analytic",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0.03648727565805761,
+   "bus_j": 0.21376224535257338
+  },
+  "D + bus, 1 MiB shared|qwen3_8b|prefill|1|analytic": {
+   "tokens": 4096.0,
+   "step_s": 7.132736246446542,
+   "energy_j": 430.2001029900569,
+   "idle_w": 33.084268491402995,
+   "mapper": "analytic",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0.00048462161472630477,
+   "bus_j": 0.14843069015384777
+  },
+  "D + bus, 1 MiB shared|qwen4_35b_a3b|decode|16|accelforge": {
+   "tokens": 16.0,
+   "step_s": 0.02670831870835471,
+   "energy_j": 2.109722798317563,
+   "idle_w": 32.47366753124473,
+   "mapper": "accelforge",
+   "experts_s": 0.00957496784823785,
+   "refresh_s": 0,
+   "bus_bound_s": 8.841386334982332e-06,
+   "bus_j": 0.0829451364317753
+  },
+  "D + bus, 1 MiB shared|qwen4_35b_a3b|decode|16|analytic": {
+   "tokens": 16.0,
+   "step_s": 0.027048541323524567,
+   "energy_j": 2.103784624688057,
+   "idle_w": 32.415738591754106,
+   "mapper": "analytic",
+   "experts_s": 0.00957496784823785,
+   "refresh_s": 0,
+   "bus_bound_s": 8.841386334982332e-06,
+   "bus_j": 0.08108065488192889
+  },
+  "D + bus, 1 MiB shared|qwen4_35b_a3b|decode|1|accelforge": {
+   "tokens": 1.0,
+   "step_s": 0.005645169246554683,
+   "energy_j": 0.40503509616748,
+   "idle_w": 32.6067796104973,
+   "mapper": "accelforge",
+   "experts_s": 0.0008083679109140642,
+   "refresh_s": 0,
+   "bus_bound_s": 0.00037668486948409894,
+   "bus_j": 0.015485724493551416
+  },
+  "D + bus, 1 MiB shared|qwen4_35b_a3b|decode|1|analytic": {
+   "tokens": 1.0,
+   "step_s": 0.005653079823714809,
+   "energy_j": 0.4050028729481624,
+   "idle_w": 32.59173506059126,
+   "mapper": "analytic",
+   "experts_s": 0.0008081183433189276,
+   "refresh_s": 0,
+   "bus_bound_s": 0.00037667427198869255,
+   "bus_j": 0.015485101294594275
+  },
+  "D + bus, 1 MiB shared|qwen4_35b_a3b|decode|64|accelforge": {
+   "tokens": 64.0,
+   "step_s": 0.08517358383287921,
+   "energy_j": 6.1869841973465745,
+   "idle_w": 32.24779114950722,
+   "mapper": "accelforge",
+   "experts_s": 0.02077905650737493,
+   "refresh_s": 0,
+   "bus_bound_s": 0.01867962585013546,
+   "bus_j": 0.19358406121555594
+  },
+  "D + bus, 1 MiB shared|qwen4_35b_a3b|decode|64|analytic": {
+   "tokens": 64.0,
+   "step_s": 0.08686865559483141,
+   "energy_j": 6.209997086416145,
+   "idle_w": 32.16157122665159,
+   "mapper": "analytic",
+   "experts_s": 0.02077905650737493,
+   "refresh_s": 0,
+   "bus_bound_s": 0.018819633903732636,
+   "bus_j": 0.1909292689351188
+  },
+  "D + bus, 1 MiB shared|qwen4_35b_a3b|prefill|1|analytic": {
+   "tokens": 4096.0,
+   "step_s": 3.492137713072853,
+   "energy_j": 204.2138027176201,
+   "idle_w": 32.919591857845056,
+   "mapper": "analytic",
+   "experts_s": 0.8015832575861137,
+   "refresh_s": 0,
+   "bus_bound_s": 0.003242569731903075,
+   "bus_j": 0.4319686331437449
+  },
+  "D + bus, 768 KiB|muse_glimmer_30b|decode|16|accelforge": {
+   "tokens": 16.0,
+   "step_s": 0.09871296868497811,
+   "energy_j": 7.373641783143217,
+   "idle_w": 33.4718057299359,
+   "mapper": "accelforge",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0,
+   "bus_j": 0.1570842349283151
+  },
+  "D + bus, 768 KiB|muse_glimmer_30b|decode|16|analytic": {
+   "tokens": 16.0,
+   "step_s": 0.09855727009242407,
+   "energy_j": 6.904212911901216,
+   "idle_w": 33.0310629564955,
+   "mapper": "analytic",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0,
+   "bus_j": 0.1267505874694939
+  },
+  "D + bus, 768 KiB|qwen3_8b|decode|16|accelforge": {
+   "tokens": 16.0,
+   "step_s": 0.039333038844499284,
+   "energy_j": 3.152617402464404,
+   "idle_w": 33.42764780587297,
+   "mapper": "accelforge",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0,
+   "bus_j": 0.07825377685017411
+  },
+  "D + bus, 768 KiB|qwen3_8b|decode|16|analytic": {
+   "tokens": 16.0,
+   "step_s": 0.03463258029367321,
+   "energy_j": 2.857379257427439,
+   "idle_w": 32.98498185221014,
+   "mapper": "analytic",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0,
+   "bus_j": 0.07825377685017411
+  },
+  "D + bus, 768 KiB|qwen4_35b_a3b|decode|16|accelforge": {
+   "tokens": 16.0,
+   "step_s": 0.02674843209357317,
+   "energy_j": 2.095657907760972,
+   "idle_w": 32.40347007904856,
+   "mapper": "accelforge",
+   "experts_s": 0.009657519968582832,
+   "refresh_s": 8.255212034498133e-05,
+   "bus_bound_s": 8.172873136604385e-06,
+   "bus_j": 0.08118182686743029
+  },
+  "D + bus, 768 KiB|qwen4_35b_a3b|decode|16|analytic": {
+   "tokens": 16.0,
+   "step_s": 0.027113040518939632,
+   "energy_j": 2.1010526268428142,
+   "idle_w": 32.34605728838429,
+   "mapper": "analytic",
+   "experts_s": 0.009657519968582832,
+   "refresh_s": 8.255212034498133e-05,
+   "bus_bound_s": 8.172873136604385e-06,
+   "bus_j": 0.0806722828961139
+  },
+  "D + bus, 768 KiB|qwen4_35b_a3b|decode|1|accelforge": {
+   "tokens": 1.0,
+   "step_s": 0.005619721602616729,
+   "energy_j": 0.40350713955778705,
+   "idle_w": 32.54912108445545,
+   "mapper": "accelforge",
+   "experts_s": 0.000804029690083688,
+   "refresh_s": 4.893186714190284e-06,
+   "bus_bound_s": 0.0003802296620206875,
+   "bus_j": 0.01543872467980502
+  },
+  "D + bus, 768 KiB|qwen4_35b_a3b|decode|1|analytic": {
+   "tokens": 1.0,
+   "step_s": 0.005635800589619534,
+   "energy_j": 0.40376330322352005,
+   "idle_w": 32.53388153860527,
+   "mapper": "analytic",
+   "experts_s": 0.0008083745108364373,
+   "refresh_s": 4.142161390642461e-06,
+   "bus_bound_s": 0.0003802296620206875,
+   "bus_j": 0.01543872467980502
+  },
+  "D + bus, 768 KiB|qwen4_35b_a3b|decode|64|accelforge": {
+   "tokens": 64.0,
+   "step_s": 0.08540332527170783,
+   "energy_j": 6.235410398011561,
+   "idle_w": 32.18161031161493,
+   "mapper": "accelforge",
+   "experts_s": 0.020977897866196554,
+   "refresh_s": 0.00019844773755317043,
+   "bus_bound_s": 0.018863185700199316,
+   "bus_j": 0.19956602250111352
+  },
+  "D + bus, 768 KiB|qwen4_35b_a3b|decode|64|analytic": {
+   "tokens": 64.0,
+   "step_s": 0.08708360044378334,
+   "energy_j": 6.214764558485483,
+   "idle_w": 32.099093995760136,
+   "mapper": "analytic",
+   "experts_s": 0.020977897866196554,
+   "refresh_s": 0.00019861215669976086,
+   "bus_bound_s": 0.01900335817294308,
+   "bus_j": 0.19136785137188028
+  },
+  "D + bus|muse_glimmer_30b|decode|16|accelforge": {
+   "tokens": 16.0,
+   "step_s": 0.098810994784178,
+   "energy_j": 7.381178450604012,
+   "idle_w": 33.554132036501116,
+   "mapper": "accelforge",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0,
+   "bus_j": 0.1570842349283151
+  },
+  "D + bus|muse_glimmer_30b|decode|16|analytic": {
+   "tokens": 16.0,
+   "step_s": 0.09878680299354418,
+   "energy_j": 6.914045881189159,
+   "idle_w": 33.09178955686584,
+   "mapper": "analytic",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0,
+   "bus_j": 0.1267505874694939
+  },
+  "D + bus|muse_glimmer_30b|decode|1|accelforge": {
+   "tokens": 1.0,
+   "step_s": 0.02522400581582914,
+   "energy_j": 2.3525692193810066,
+   "idle_w": 33.56120758450977,
+   "mapper": "accelforge",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0.0009957119037512366,
+   "bus_j": 0.1198464203706181
+  },
+  "D + bus|muse_glimmer_30b|decode|1|analytic": {
+   "tokens": 1.0,
+   "step_s": 0.021878657092928994,
+   "energy_j": 2.170881345250474,
+   "idle_w": 33.58857077460108,
+   "mapper": "analytic",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0.011275928610507125,
+   "bus_j": 0.11709112447005103
+  },
+  "D + bus|muse_glimmer_30b|decode|64|accelforge": {
+   "tokens": 64.0,
+   "step_s": 0.37775998998569577,
+   "energy_j": 25.96282443839498,
+   "idle_w": 33.64408077689143,
+   "mapper": "accelforge",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0,
+   "bus_j": 0.31143612332332604
+  },
+  "D + bus|muse_glimmer_30b|decode|64|analytic": {
+   "tokens": 64.0,
+   "step_s": 0.39389079630770907,
+   "energy_j": 24.49399722385081,
+   "idle_w": 33.08343025509205,
+   "mapper": "analytic",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0,
+   "bus_j": 0.15831526357258044
+  },
+  "D + bus|muse_glimmer_30b|prefill|1|accelforge": {
+   "tokens": 4096.0,
+   "step_s": 23.81069656856297,
+   "energy_j": 1491.918353241724,
+   "idle_w": 33.38395494979914,
+   "mapper": "accelforge",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0.001036018720565371,
+   "bus_j": 9.806317467932187
+  },
+  "D + bus|muse_glimmer_30b|prefill|1|analytic": {
+   "tokens": 4096.0,
+   "step_s": 23.115366512128983,
+   "energy_j": 1351.049142414871,
+   "idle_w": 33.12667616196915,
+   "mapper": "analytic",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0.0010350390199632509,
+   "bus_j": 0.34993640289409694
+  },
+  "D + bus|qwen3_8b|decode|16|accelforge": {
+   "tokens": 16.0,
+   "step_s": 0.03935153547169932,
+   "energy_j": 3.1549324516673996,
+   "idle_w": 33.51109077826954,
+   "mapper": "accelforge",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0,
+   "bus_j": 0.07825377685017411
+  },
+  "D + bus|qwen3_8b|decode|16|analytic": {
+   "tokens": 16.0,
+   "step_s": 0.034770371128873205,
+   "energy_j": 2.8624218914637476,
+   "idle_w": 33.03657371141684,
+   "mapper": "analytic",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0,
+   "bus_j": 0.07825377685017411
+  },
+  "D + bus|qwen3_8b|decode|1|accelforge": {
+   "tokens": 1.0,
+   "step_s": 0.008417584186141467,
+   "energy_j": 0.7546301141919849,
+   "idle_w": 33.382831106474335,
+   "mapper": "accelforge",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0.00045935473510560874,
+   "bus_j": 0.03603943495756001
+  },
+  "D + bus|qwen3_8b|decode|1|analytic": {
+   "tokens": 1.0,
+   "step_s": 0.007183126411590758,
+   "energy_j": 0.6952560725710883,
+   "idle_w": 33.27909079399209,
+   "mapper": "analytic",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0.00045905604498703423,
+   "bus_j": 0.03603943495756001
+  },
+  "D + bus|qwen3_8b|decode|64|accelforge": {
+   "tokens": 64.0,
+   "step_s": 0.14733780390360884,
+   "energy_j": 11.407303446967891,
+   "idle_w": 33.69146218222275,
+   "mapper": "accelforge",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0,
+   "bus_j": 0.2204636241951491
+  },
+  "D + bus|qwen3_8b|decode|64|analytic": {
+   "tokens": 64.0,
+   "step_s": 0.13854784588205207,
+   "energy_j": 10.532159712532271,
+   "idle_w": 33.01208833780841,
+   "mapper": "analytic",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0.03689544332206443,
+   "bus_j": 0.21354042625332031
+  },
+  "D + bus|qwen3_8b|prefill|1|accelforge": {
+   "tokens": 4096.0,
+   "step_s": 8.56062301303656,
+   "energy_j": 522.3462365540497,
+   "idle_w": 32.98702071411714,
+   "mapper": "accelforge",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0.0004841664827669858,
+   "bus_j": 3.246566143347143
+  },
+  "D + bus|qwen3_8b|prefill|1|analytic": {
+   "tokens": 4096.0,
+   "step_s": 7.154136393826647,
+   "energy_j": 430.424548141143,
+   "idle_w": 33.05434859653701,
+   "mapper": "analytic",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0.00048384661164145115,
+   "bus_j": 0.14843069015384777
+  },
+  "D + bus|qwen4_35b_a3b|decode|16|accelforge": {
+   "tokens": 16.0,
+   "step_s": 0.026887496061166305,
+   "energy_j": 2.099576467827756,
+   "idle_w": 32.428497867038686,
+   "mapper": "accelforge",
+   "experts_s": 0.00957496784823785,
+   "refresh_s": 0,
+   "bus_bound_s": 8.172873136604385e-06,
+   "bus_j": 0.08118182686743029
+  },
+  "D + bus|qwen4_35b_a3b|decode|16|analytic": {
+   "tokens": 16.0,
+   "step_s": 0.027252104486532747,
+   "energy_j": 2.104916776553273,
+   "idle_w": 32.36964891628341,
+   "mapper": "analytic",
+   "experts_s": 0.00957496784823785,
+   "refresh_s": 0,
+   "bus_bound_s": 8.172873136604385e-06,
+   "bus_j": 0.0806722828961139
+  },
+  "D + bus|qwen4_35b_a3b|decode|1|accelforge": {
+   "tokens": 1.0,
+   "step_s": 0.005626842186142531,
+   "energy_j": 0.4034637586144763,
+   "idle_w": 32.59779933586431,
+   "mapper": "accelforge",
+   "experts_s": 0.0008034026458631914,
+   "refresh_s": 0,
+   "bus_bound_s": 0.0003766062398530035,
+   "bus_j": 0.01543872467980502
+  },
+  "D + bus|qwen4_35b_a3b|decode|1|analytic": {
+   "tokens": 1.0,
+   "step_s": 0.005643672198468895,
+   "energy_j": 0.4037139843634273,
+   "idle_w": 32.58182202956604,
+   "mapper": "analytic",
+   "experts_s": 0.0008081183433189276,
+   "refresh_s": 0,
+   "bus_bound_s": 0.0003766062398530035,
+   "bus_j": 0.01543872467980502
+  },
+  "D + bus|qwen4_35b_a3b|decode|64|accelforge": {
+   "tokens": 64.0,
+   "step_s": 0.08615966102147865,
+   "energy_j": 6.257445043937598,
+   "idle_w": 32.18860221808469,
+   "mapper": "accelforge",
+   "experts_s": 0.020779450128643386,
+   "refresh_s": 0,
+   "bus_bound_s": 0.018683476781752827,
+   "bus_j": 0.19956602250111352
+  },
+  "D + bus|qwen4_35b_a3b|decode|64|analytic": {
+   "tokens": 64.0,
+   "step_s": 0.08784073576800758,
+   "energy_j": 6.236567228309913,
+   "idle_w": 32.10447833624314,
+   "mapper": "analytic",
+   "experts_s": 0.020779450128643386,
+   "refresh_s": 0,
+   "bus_bound_s": 0.01882348483535,
+   "bus_j": 0.19136785137188028
+  },
+  "D + bus|qwen4_35b_a3b|prefill|1|accelforge": {
+   "tokens": 4096.0,
+   "step_s": 3.0132239257740636,
+   "energy_j": 191.96278256733487,
+   "idle_w": 32.9616872220934,
+   "mapper": "accelforge",
+   "experts_s": 0.7600661151621138,
+   "refresh_s": 0,
+   "bus_bound_s": 0.0032424107694719794,
+   "bus_j": 1.5222871468573609
+  },
+  "D + bus|qwen4_35b_a3b|prefill|1|analytic": {
+   "tokens": 4096.0,
+   "step_s": 3.5156345571845944,
+   "energy_j": 204.70461938917435,
+   "idle_w": 32.873626147995594,
+   "mapper": "analytic",
+   "experts_s": 0.8015832575861137,
+   "refresh_s": 0,
+   "bus_bound_s": 0.003242400171976573,
+   "bus_j": 0.4319573749118624
+  },
+  "D, 256 KiB|muse_glimmer_30b|decode|16|accelforge": {
+   "tokens": 16.0,
+   "step_s": 0.0997481168736205,
+   "energy_j": 7.366022415258421,
+   "idle_w": 33.066226879796076,
+   "mapper": "accelforge",
+   "experts_s": 0,
+   "refresh_s": 0.0007474210101443235,
+   "bus_bound_s": 0,
+   "bus_j": 0.15450147971239653
+  },
+  "D, 256 KiB|muse_glimmer_30b|decode|16|analytic": {
+   "tokens": 16.0,
+   "step_s": 0.09855703521976471,
+   "energy_j": 6.869884635791517,
+   "idle_w": 32.70488767228611,
+   "mapper": "analytic",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0,
+   "bus_j": 0.1246665734940822
+  },
+  "D, 256 KiB|qwen3_8b|decode|16|accelforge": {
+   "tokens": 16.0,
+   "step_s": 0.040420900308880243,
+   "energy_j": 3.1692572704493074,
+   "idle_w": 32.950261717353804,
+   "mapper": "accelforge",
+   "experts_s": 0,
+   "refresh_s": 0.0008279125035444812,
+   "bus_bound_s": 0,
+   "bus_j": 0.07696714009494955
+  },
+  "D, 256 KiB|qwen3_8b|decode|16|analytic": {
+   "tokens": 16.0,
+   "step_s": 0.039040403056181804,
+   "energy_j": 2.9741995491739757,
+   "idle_w": 32.19365093445786,
+   "mapper": "analytic",
+   "experts_s": 0,
+   "refresh_s": 0.0008970149899211613,
+   "bus_bound_s": 0.013602368500859729,
+   "bus_j": 0.07696714009494955
+  },
+  "D, 256 KiB|qwen4_35b_a3b|decode|16|accelforge": {
+   "tokens": 16.0,
+   "step_s": 0.032564638063820164,
+   "energy_j": 2.257578713113411,
+   "idle_w": 31.479386093742697,
+   "mapper": "accelforge",
+   "experts_s": 0.015461667267475587,
+   "refresh_s": 0.0012113917797818125,
+   "bus_bound_s": 0.015473758858423281,
+   "bus_j": 0.0798470475569837
+  },
+  "D, 256 KiB|qwen4_35b_a3b|decode|16|analytic": {
+   "tokens": 16.0,
+   "step_s": 0.03294032997167265,
+   "energy_j": 2.2633187693871433,
+   "idle_w": 31.44164861119975,
+   "mapper": "analytic",
+   "experts_s": 0.015461667267475587,
+   "refresh_s": 0.0012108594783263014,
+   "bus_bound_s": 0.01558402020509097,
+   "bus_j": 0.07934588143052385
+  },
+  "D, 256 KiB|qwen4_35b_a3b|decode|1|accelforge": {
+   "tokens": 1.0,
+   "step_s": 0.006797669894825335,
+   "energy_j": 0.4418799347403774,
+   "idle_w": 31.83605800220893,
+   "mapper": "accelforge",
+   "experts_s": 0.0012086681805489163,
+   "refresh_s": 0.00029029536119800454,
+   "bus_bound_s": 0.003062247916631537,
+   "bus_j": 0.01518488350527809
+  },
+  "D, 256 KiB|qwen4_35b_a3b|decode|1|analytic": {
+   "tokens": 1.0,
+   "step_s": 0.006800972037017029,
+   "energy_j": 0.43625773180556654,
+   "idle_w": 31.623662668372127,
+   "mapper": "analytic",
+   "experts_s": 0.0012092685716405874,
+   "refresh_s": 0.0002905997930499225,
+   "bus_bound_s": 0.0033655586389680714,
+   "bus_j": 0.01518488350527809
+  },
+  "D, 256 KiB|qwen4_35b_a3b|decode|64|accelforge": {
+   "tokens": 64.0,
+   "step_s": 0.09826309040292874,
+   "energy_j": 6.586963287025034,
+   "idle_w": 31.471150106063657,
+   "mapper": "accelforge",
+   "experts_s": 0.03379021168295325,
+   "refresh_s": 0.0026571283914490263,
+   "bus_bound_s": 0.0338435552169066,
+   "bus_j": 0.19628478816356215
+  },
+  "D, 256 KiB|qwen4_35b_a3b|decode|64|analytic": {
+   "tokens": 64.0,
+   "step_s": 0.10007595546866727,
+   "energy_j": 6.570424690028864,
+   "idle_w": 31.408065298019892,
+   "mapper": "analytic",
+   "experts_s": 0.03379021168295325,
+   "refresh_s": 0.0026589865483590863,
+   "bus_bound_s": 0.03428460060357736,
+   "bus_j": 0.18822141012323718
+  },
+  "D, 640 KiB|muse_glimmer_30b|decode|16|accelforge": {
+   "tokens": 16.0,
+   "step_s": 0.09900069586347605,
+   "energy_j": 7.370636548705208,
+   "idle_w": 33.36819830357441,
+   "mapper": "accelforge",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0,
+   "bus_j": 0.15450147971239653
+  },
+  "D, 640 KiB|muse_glimmer_30b|decode|16|analytic": {
+   "tokens": 16.0,
+   "step_s": 0.09855703521976471,
+   "energy_j": 6.894052101856471,
+   "idle_w": 32.94952443196401,
+   "mapper": "analytic",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0,
+   "bus_j": 0.1246665734940822
+  },
+  "D, 640 KiB|qwen3_8b|decode|16|accelforge": {
+   "tokens": 16.0,
+   "step_s": 0.03959298780533574,
+   "energy_j": 3.155453033121476,
+   "idle_w": 33.3073048587834,
+   "mapper": "accelforge",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0,
+   "bus_j": 0.07696714009494955
+  },
+  "D, 640 KiB|qwen3_8b|decode|16|analytic": {
+   "tokens": 16.0,
+   "step_s": 0.03814338806626064,
+   "energy_j": 2.9562965633370917,
+   "idle_w": 32.5002066678044,
+   "mapper": "analytic",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0.012705353510938567,
+   "bus_j": 0.07696714009494955
+  },
+  "D, 640 KiB|qwen4_35b_a3b|decode|16|accelforge": {
+   "tokens": 16.0,
+   "step_s": 0.03135324628403844,
+   "energy_j": 2.227660653356846,
+   "idle_w": 31.773689115843666,
+   "mapper": "accelforge",
+   "experts_s": 0.014258969837216268,
+   "refresh_s": 0,
+   "bus_bound_s": 0.014271061428163962,
+   "bus_j": 0.0798470475569837
+  },
+  "D, 640 KiB|qwen4_35b_a3b|decode|16|analytic": {
+   "tokens": 16.0,
+   "step_s": 0.031729470493346464,
+   "energy_j": 2.2334230441044944,
+   "idle_w": 31.731242195969344,
+   "mapper": "analytic",
+   "experts_s": 0.014258969837216268,
+   "refresh_s": 0,
+   "bus_bound_s": 0.01437316072676467,
+   "bus_j": 0.07934588143052385
+  },
+  "D, 640 KiB|qwen4_35b_a3b|decode|1|accelforge": {
+   "tokens": 1.0,
+   "step_s": 0.0065073745336273305,
+   "energy_j": 0.434600187126138,
+   "idle_w": 32.17831759359112,
+   "mapper": "accelforge",
+   "experts_s": 0.0011143561953566234,
+   "refresh_s": 0,
+   "bus_bound_s": 0.0028240082925483855,
+   "bus_j": 0.01518488350527809
+  },
+  "D, 640 KiB|qwen4_35b_a3b|decode|1|analytic": {
+   "tokens": 1.0,
+   "step_s": 0.006510372243967112,
+   "energy_j": 0.42894979917737625,
+   "idle_w": 31.94795843564999,
+   "mapper": "analytic",
+   "experts_s": 0.00111495126611102,
+   "refresh_s": 0,
+   "bus_bound_s": 0.0031037220551090603,
+   "bus_j": 0.01518488350527809
+  },
+  "D, 640 KiB|qwen4_35b_a3b|decode|64|accelforge": {
+   "tokens": 64.0,
+   "step_s": 0.09560596201147974,
+   "energy_j": 6.5259819215254655,
+   "idle_w": 31.731029779156145,
+   "mapper": "accelforge",
+   "experts_s": 0.031163873326862105,
+   "refresh_s": 0,
+   "bus_bound_s": 0.031217216860815463,
+   "bus_j": 0.19628478816356215
+  },
+  "D, 640 KiB|qwen4_35b_a3b|decode|64|analytic": {
+   "tokens": 64.0,
+   "step_s": 0.09741696892030824,
+   "energy_j": 6.5093486341634605,
+   "idle_w": 31.661067743363716,
+   "mapper": "analytic",
+   "experts_s": 0.031163873326862105,
+   "refresh_s": 0,
+   "bus_bound_s": 0.03162561405521829,
+   "bus_j": 0.18822141012323718
+  },
+  "D, the file as it is|muse_glimmer_30b|decode|16|accelforge": {
+   "tokens": 16.0,
+   "step_s": 0.09900069586347605,
+   "energy_j": 7.361785339884411,
+   "idle_w": 33.27899850256815,
+   "mapper": "accelforge",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0,
+   "bus_j": 0.15450147971239653
+  },
+  "D, the file as it is|muse_glimmer_30b|decode|16|analytic": {
+   "tokens": 16.0,
+   "step_s": 0.09855703521976471,
+   "energy_j": 6.88599616278994,
+   "idle_w": 32.86797765781948,
+   "mapper": "analytic",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0,
+   "bus_j": 0.1246665734940822
+  },
+  "D, the file as it is|qwen3_8b|decode|16|accelforge": {
+   "tokens": 16.0,
+   "step_s": 0.03959298780533574,
+   "energy_j": 3.1519557279101593,
+   "idle_w": 33.21921814173172,
+   "mapper": "accelforge",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0,
+   "bus_j": 0.07696714009494955
+  },
+  "D, the file as it is|qwen3_8b|decode|16|analytic": {
+   "tokens": 16.0,
+   "step_s": 0.03814338806626064,
+   "energy_j": 2.953489840737822,
+   "idle_w": 32.426873066613176,
+   "mapper": "analytic",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0.012705353510938567,
+   "bus_j": 0.07696714009494955
+  },
+  "D, the file as it is|qwen4_35b_a3b|decode|16|accelforge": {
+   "tokens": 16.0,
+   "step_s": 0.031491807089167954,
+   "energy_j": 2.229841355042991,
+   "idle_w": 31.699557203267698,
+   "mapper": "accelforge",
+   "experts_s": 0.014397530642345809,
+   "refresh_s": 0.0001385608051295343,
+   "bus_bound_s": 0.014409622233293503,
+   "bus_j": 0.0798470475569837
+  },
+  "D, the file as it is|qwen4_35b_a3b|decode|16|analytic": {
+   "tokens": 16.0,
+   "step_s": 0.03186812422406315,
+   "energy_j": 2.2356085452047436,
+   "idle_w": 31.658224400783684,
+   "mapper": "analytic",
+   "experts_s": 0.014397530642345809,
+   "refresh_s": 0.00013865373071672124,
+   "bus_bound_s": 0.014511814457481396,
+   "bus_j": 0.07934588143052385
+  },
+  "D, the file as it is|qwen4_35b_a3b|decode|1|accelforge": {
+   "tokens": 1.0,
+   "step_s": 0.006536222222639923,
+   "energy_j": 0.43500783622365735,
+   "idle_w": 32.09499265284895,
+   "mapper": "accelforge",
+   "experts_s": 0.0011245556745647027,
+   "refresh_s": 2.88476890126015e-05,
+   "bus_bound_s": 0.002849446424240074,
+   "bus_j": 0.01518488350527809
+  },
+  "D, the file as it is|qwen4_35b_a3b|decode|1|analytic": {
+   "tokens": 1.0,
+   "step_s": 0.006538938732861408,
+   "energy_j": 0.42937639919655735,
+   "idle_w": 31.869993524870704,
+   "mapper": "analytic",
+   "experts_s": 0.0011250667850019208,
+   "refresh_s": 2.8566488894261386e-05,
+   "bus_bound_s": 0.003131410379246605,
+   "bus_j": 0.01518488350527809
+  },
+  "D, the file as it is|qwen4_35b_a3b|decode|64|accelforge": {
+   "tokens": 64.0,
+   "step_s": 0.09590438193836591,
+   "energy_j": 6.529061706383736,
+   "idle_w": 31.661930039046094,
+   "mapper": "accelforge",
+   "experts_s": 0.03146229325374838,
+   "refresh_s": 0.0002984199268862819,
+   "bus_bound_s": 0.03151563678770174,
+   "bus_j": 0.19628478816356215
+  },
+  "D, the file as it is|qwen4_35b_a3b|decode|64|analytic": {
+   "tokens": 64.0,
+   "step_s": 0.09771576054954312,
+   "energy_j": 6.512456800713986,
+   "idle_w": 31.593627006865514,
+   "mapper": "analytic",
+   "experts_s": 0.03146229325374838,
+   "refresh_s": 0.0002987916292350296,
+   "bus_bound_s": 0.03192440568445331,
+   "bus_j": 0.18822141012323718
+  },
+  "D|muse_glimmer_30b|decode|16|accelforge": {
+   "tokens": 16.0,
+   "step_s": 0.09900069586347605,
+   "energy_j": 7.379487875097769,
+   "idle_w": 33.45739929216589,
+   "mapper": "accelforge",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0,
+   "bus_j": 0.15450147971239653
+  },
+  "D|muse_glimmer_30b|decode|16|analytic": {
+   "tokens": 16.0,
+   "step_s": 0.09855703521976471,
+   "energy_j": 6.9021081579678825,
+   "idle_w": 33.031072393693776,
+   "mapper": "analytic",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0,
+   "bus_j": 0.1246665734940822
+  },
+  "D|muse_glimmer_30b|decode|1|accelforge": {
+   "tokens": 1.0,
+   "step_s": 0.032207192900115554,
+   "energy_j": 2.554587866318087,
+   "idle_w": 32.40107526945676,
+   "mapper": "accelforge",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0.030230665223001076,
+   "bus_j": 0.1178760206718706
+  },
+  "D|muse_glimmer_30b|decode|1|analytic": {
+   "tokens": 1.0,
+   "step_s": 0.031490272228311016,
+   "energy_j": 2.4503981966873853,
+   "idle_w": 31.981124572365392,
+   "mapper": "analytic",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0.02929956485064761,
+   "bus_j": 0.11516602692948481
+  },
+  "D|muse_glimmer_30b|decode|64|accelforge": {
+   "tokens": 64.0,
+   "step_s": 0.3775585646558451,
+   "energy_j": 25.93309040909958,
+   "idle_w": 33.556407672291684,
+   "mapper": "accelforge",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0,
+   "bus_j": 0.30631553771964715
+  },
+  "D|muse_glimmer_30b|decode|64|analytic": {
+   "tokens": 64.0,
+   "step_s": 0.39306293060817976,
+   "energy_j": 24.455233765108794,
+   "idle_w": 33.021972449896865,
+   "mapper": "analytic",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0,
+   "bus_j": 0.1557122679700102
+  },
+  "D|muse_glimmer_30b|prefill|1|accelforge": {
+   "tokens": 4096.0,
+   "step_s": 23.812377850962942,
+   "energy_j": 1491.218585673974,
+   "idle_w": 33.306716355609176,
+   "mapper": "accelforge",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0.0015540280808480568,
+   "bus_j": 9.645083480315206
+  },
+  "D|muse_glimmer_30b|prefill|1|analytic": {
+   "tokens": 4096.0,
+   "step_s": 23.077724415063507,
+   "energy_j": 1349.1870726451439,
+   "idle_w": 33.06165118234001,
+   "mapper": "analytic",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0.0015525585299448765,
+   "bus_j": 0.344182801520752
+  },
+  "D|qwen3_8b|decode|16|accelforge": {
+   "tokens": 16.0,
+   "step_s": 0.03959298780533574,
+   "energy_j": 3.1589503853528402,
+   "idle_w": 33.39539276342031,
+   "mapper": "accelforge",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0,
+   "bus_j": 0.07696714009494955
+  },
+  "D|qwen3_8b|decode|16|analytic": {
+   "tokens": 16.0,
+   "step_s": 0.03814338806626064,
+   "energy_j": 2.9591033312348864,
+   "idle_w": 32.57354145658088,
+   "mapper": "analytic",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0.012705353510938567,
+   "bus_j": 0.07696714009494955
+  },
+  "D|qwen3_8b|decode|1|accelforge": {
+   "tokens": 1.0,
+   "step_s": 0.009836890751202155,
+   "energy_j": 0.8121319353727617,
+   "idle_w": 33.059360870707394,
+   "mapper": "accelforge",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0.007367098803348682,
+   "bus_j": 0.03544688002257337
+  },
+  "D|qwen3_8b|decode|1|analytic": {
+   "tokens": 1.0,
+   "step_s": 0.009780412677672143,
+   "energy_j": 0.7715304484311867,
+   "idle_w": 31.968527007944612,
+   "mapper": "analytic",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0.009664278668793286,
+   "bus_j": 0.03544688002257337
+  },
+  "D|qwen3_8b|decode|64|accelforge": {
+   "tokens": 64.0,
+   "step_s": 0.1474639823329058,
+   "energy_j": 11.399801677430467,
+   "idle_w": 33.595108072901574,
+   "mapper": "accelforge",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0,
+   "bus_j": 0.2168387946534071
+  },
+  "D|qwen3_8b|decode|64|analytic": {
+   "tokens": 64.0,
+   "step_s": 0.15230201986176437,
+   "energy_j": 10.92845710985364,
+   "idle_w": 32.543674912324896,
+   "mapper": "analytic",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0.050767498406395835,
+   "bus_j": 0.2100294268843084
+  },
+  "D|qwen3_8b|prefill|1|accelforge": {
+   "tokens": 4096.0,
+   "step_s": 8.559548321992905,
+   "energy_j": 522.1289263910827,
+   "idle_w": 32.923226969407374,
+   "mapper": "accelforge",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0.0007262497241504788,
+   "bus_j": 3.1931865941875595
+  },
+  "D|qwen3_8b|prefill|1|analytic": {
+   "tokens": 4096.0,
+   "step_s": 7.13297617692341,
+   "energy_j": 429.5867436773944,
+   "idle_w": 32.99768526040211,
+   "mapper": "analytic",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0.0007257223830779779,
+   "bus_j": 0.14599021521139305
+  },
+  "D|qwen4_35b_a3b|decode|16|accelforge": {
+   "tokens": 16.0,
+   "step_s": 0.03135324628403844,
+   "energy_j": 2.2295483868261985,
+   "idle_w": 31.833743739036166,
+   "mapper": "accelforge",
+   "experts_s": 0.014258969837216268,
+   "refresh_s": 0,
+   "bus_bound_s": 0.014271061428163962,
+   "bus_j": 0.0798470475569837
+  },
+  "D|qwen4_35b_a3b|decode|16|analytic": {
+   "tokens": 16.0,
+   "step_s": 0.031729470493346464,
+   "energy_j": 2.2353087442372126,
+   "idle_w": 31.790520923076574,
+   "mapper": "analytic",
+   "experts_s": 0.014258969837216268,
+   "refresh_s": 0,
+   "bus_bound_s": 0.01437316072676467,
+   "bus_j": 0.07934588143052385
+  },
+  "D|qwen4_35b_a3b|decode|1|accelforge": {
+   "tokens": 1.0,
+   "step_s": 0.0065073745336273305,
+   "energy_j": 0.43503974120666045,
+   "idle_w": 32.24576850496685,
+   "mapper": "accelforge",
+   "experts_s": 0.0011143561953566234,
+   "refresh_s": 0,
+   "bus_bound_s": 0.0028240082925483855,
+   "bus_j": 0.01518488350527809
+  },
+  "D|qwen4_35b_a3b|decode|1|analytic": {
+   "tokens": 1.0,
+   "step_s": 0.006510372243967112,
+   "energy_j": 0.4293621435333822,
+   "idle_w": 32.011198564019885,
+   "mapper": "analytic",
+   "experts_s": 0.00111495126611102,
+   "refresh_s": 0,
+   "bus_bound_s": 0.0031037220551090603,
+   "bus_j": 0.01518488350527809
+  },
+  "D|qwen4_35b_a3b|decode|64|accelforge": {
+   "tokens": 64.0,
+   "step_s": 0.09560596201147974,
+   "energy_j": 6.531664186225757,
+   "idle_w": 31.79030462345221,
+   "mapper": "accelforge",
+   "experts_s": 0.031163873326862105,
+   "refresh_s": 0,
+   "bus_bound_s": 0.031217216860815463,
+   "bus_j": 0.19628478816356215
+  },
+  "D|qwen4_35b_a3b|decode|64|analytic": {
+   "tokens": 64.0,
+   "step_s": 0.09741696892030824,
+   "energy_j": 6.515013582786053,
+   "idle_w": 31.71906373704233,
+   "mapper": "analytic",
+   "experts_s": 0.031163873326862105,
+   "refresh_s": 0,
+   "bus_bound_s": 0.03162561405521829,
+   "bus_j": 0.18822141012323718
+  },
+  "D|qwen4_35b_a3b|prefill|1|accelforge": {
+   "tokens": 4096.0,
+   "step_s": 2.991547524875109,
+   "energy_j": 191.22343986011887,
+   "idle_w": 32.92695520758147,
+   "mapper": "accelforge",
+   "experts_s": 0.7600660379609852,
+   "refresh_s": 0,
+   "bus_bound_s": 0.0048631780022881325,
+   "bus_j": 1.497257931987599
+  },
+  "D|qwen4_35b_a3b|prefill|1|analytic": {
+   "tokens": 4096.0,
+   "step_s": 3.4937574314203035,
+   "energy_j": 203.97165657158519,
+   "idle_w": 32.836861948905856,
+   "mapper": "analytic",
+   "experts_s": 0.8015832382858314,
+   "refresh_s": 0,
+   "bus_bound_s": 0.004863162106045023,
+   "bus_j": 0.4248551971305114
+  },
+  "bus 1536|qwen3_8b|decode|16|accelforge": {
+   "tokens": 16.0,
+   "step_s": 0.05100180817682896,
+   "energy_j": 3.492804871589649,
+   "idle_w": 32.32347729640102,
+   "mapper": "accelforge",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0.02602885962518071,
+   "bus_j": 0.07696714009494955
+  },
+  "bus 1536|qwen3_8b|decode|16|analytic": {
+   "tokens": 16.0,
+   "step_s": 0.051268611816320656,
+   "energy_j": 3.341929800972969,
+   "idle_w": 31.52670067975732,
+   "mapper": "analytic",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0.025808676885420146,
+   "bus_j": 0.07696714009494955
+  },
+  "bus 1536|qwen3_8b|decode|1|accelforge": {
+   "tokens": 1.0,
+   "step_s": 0.020855862697785138,
+   "energy_j": 1.1451451743151475,
+   "idle_w": 30.7654262751593,
+   "mapper": "accelforge",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0.020738427297546214,
+   "bus_j": 0.03544688002257337
+  },
+  "bus 1536|qwen3_8b|decode|1|analytic": {
+   "tokens": 1.0,
+   "step_s": 0.02062895044149189,
+   "energy_j": 1.087803350622888,
+   "idle_w": 30.09487623214261,
+   "mapper": "analytic",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0.02051151504125291,
+   "bus_j": 0.03544688002257337
+  },
+  "bus 1536|qwen4_35b_a3b|decode|16|accelforge": {
+   "tokens": 16.0,
+   "step_s": 0.052098217268754556,
+   "energy_j": 2.834082321975936,
+   "idle_w": 30.468059868756274,
+   "mapper": "accelforge",
+   "experts_s": 0.031523446527511684,
+   "refresh_s": 0,
+   "bus_bound_s": 0.03840964356085022,
+   "bus_j": 0.0798470475569837
+  },
+  "bus 1536|qwen4_35b_a3b|decode|16|analytic": {
+   "tokens": 16.0,
+   "step_s": 0.05239428028025253,
+   "energy_j": 2.8374223211994294,
+   "idle_w": 30.453595442469144,
+   "mapper": "analytic",
+   "experts_s": 0.031523446527511684,
+   "refresh_s": 0,
+   "bus_bound_s": 0.03676692629245022,
+   "bus_j": 0.07934588143052385
+  },
+  "bus 1536|qwen4_35b_a3b|decode|1|accelforge": {
+   "tokens": 1.0,
+   "step_s": 0.01102961473122626,
+   "energy_j": 0.5972422743374559,
+   "idle_w": 31.438086648990264,
+   "mapper": "accelforge",
+   "experts_s": 0.0024563139394732296,
+   "refresh_s": 0,
+   "bus_bound_s": 0.00863311851073281,
+   "bus_j": 0.01518488350527809
+  },
+  "bus 1536|qwen4_35b_a3b|decode|1|analytic": {
+   "tokens": 1.0,
+   "step_s": 0.010803398371819855,
+   "energy_j": 0.5543722344185072,
+   "idle_w": 30.58987781105264,
+   "mapper": "analytic",
+   "experts_s": 0.002456909010227629,
+   "refresh_s": 0,
+   "bus_bound_s": 0.007954860560584346,
+   "bus_j": 0.01518488350527809
+  },
+  "bus 2048|qwen3_8b|decode|16|accelforge": {
+   "tokens": 16.0,
+   "step_s": 0.044610425935495863,
+   "energy_j": 3.3064707317184765,
+   "idle_w": 32.89284904433067,
+   "mapper": "accelforge",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0.019729909548380692,
+   "bus_j": 0.07696714009494955
+  },
+  "bus 2048|qwen3_8b|decode|16|analytic": {
+   "tokens": 16.0,
+   "step_s": 0.04533994650298764,
+   "energy_j": 3.1691064885773397,
+   "idle_w": 31.942783429891495,
+   "mapper": "analytic",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0.01987990035102017,
+   "bus_j": 0.07696714009494955
+  },
+  "bus 2048|qwen3_8b|decode|1|accelforge": {
+   "tokens": 1.0,
+   "step_s": 0.01578641213621647,
+   "energy_j": 0.9924533654727468,
+   "idle_w": 31.450116553185886,
+   "mapper": "accelforge",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0.015668976735977464,
+   "bus_j": 0.03544688002257337
+  },
+  "bus 2048|qwen3_8b|decode|1|analytic": {
+   "tokens": 1.0,
+   "step_s": 0.015652364596723138,
+   "energy_j": 0.9425861908847218,
+   "idle_w": 30.6412366819732,
+   "mapper": "analytic",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0.015534929196484165,
+   "bus_j": 0.03544688002257337
+  },
+  "bus 2048|qwen4_35b_a3b|decode|16|accelforge": {
+   "tokens": 16.0,
+   "step_s": 0.04239513829542126,
+   "energy_j": 2.550929215897487,
+   "idle_w": 30.948708248505717,
+   "mapper": "accelforge",
+   "experts_s": 0.023642584895633742,
+   "refresh_s": 0,
+   "bus_bound_s": 0.02757069539337228,
+   "bus_j": 0.0798470475569837
+  },
+  "bus 2048|qwen4_35b_a3b|decode|16|analytic": {
+   "tokens": 16.0,
+   "step_s": 0.0427915654131747,
+   "energy_j": 2.5572046193777913,
+   "idle_w": 30.921795134110283,
+   "mapper": "analytic",
+   "experts_s": 0.023642584895633742,
+   "refresh_s": 0,
+   "bus_bound_s": 0.027575515361372278,
+   "bus_j": 0.07934588143052385
+  },
+  "bus 2048|qwen4_35b_a3b|decode|1|accelforge": {
+   "tokens": 1.0,
+   "step_s": 0.00881889925766107,
+   "energy_j": 0.5317865760849095,
+   "idle_w": 32.176952831184096,
+   "mapper": "accelforge",
+   "experts_s": 0.001843775162723231,
+   "refresh_s": 0,
+   "bus_bound_s": 0.0063843654563676315,
+   "bus_j": 0.01518488350527809
+  },
+  "bus 2048|qwen4_35b_a3b|decode|1|analytic": {
+   "tokens": 1.0,
+   "step_s": 0.008807137632573389,
+   "energy_j": 0.49609417979037546,
+   "idle_w": 31.09173409173661,
+   "mapper": "analytic",
+   "experts_s": 0.0018443702334776258,
+   "refresh_s": 0,
+   "bus_bound_s": 0.005914352761345856,
+   "bus_j": 0.01518488350527809
+  },
+  "bus 2720|qwen3_8b|decode|16|accelforge": {
+   "tokens": 16.0,
+   "step_s": 0.03987320136924643,
+   "energy_j": 3.1685057416381137,
+   "idle_w": 33.43521803492917,
+   "mapper": "accelforge",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0.015061100809446823,
+   "bus_j": 0.07696714009494955
+  },
+  "bus 2720|qwen3_8b|decode|16|analytic": {
+   "tokens": 16.0,
+   "step_s": 0.04094567683631464,
+   "energy_j": 3.041159198930475,
+   "idle_w": 32.33164504500876,
+   "mapper": "analytic",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0.015485455531747466,
+   "bus_j": 0.07696714009494955
+  },
+  "bus 2720|qwen3_8b|decode|1|accelforge": {
+   "tokens": 1.0,
+   "step_s": 0.012033269207434184,
+   "energy_j": 0.8793406329292657,
+   "idle_w": 32.32648203799428,
+   "mapper": "accelforge",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0.011915833807195249,
+   "bus_j": 0.03544688002257337
+  },
+  "bus 2720|qwen3_8b|decode|1|analytic": {
+   "tokens": 1.0,
+   "step_s": 0.011968051591110515,
+   "energy_j": 0.8351041453753087,
+   "idle_w": 31.338694735634615,
+   "mapper": "analytic",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0.01185061619087165,
+   "bus_j": 0.03544688002257337
+  },
+  "bus 2720|qwen4_35b_a3b|decode|16|accelforge": {
+   "tokens": 16.0,
+   "step_s": 0.03533807646589455,
+   "energy_j": 2.345067704731695,
+   "idle_w": 31.465811336666718,
+   "mapper": "accelforge",
+   "experts_s": 0.017801903951432163,
+   "refresh_s": 0,
+   "bus_bound_s": 0.020755457954245663,
+   "bus_j": 0.0798470475569837
+  },
+  "bus 2720|qwen4_35b_a3b|decode|16|analytic": {
+   "tokens": 16.0,
+   "step_s": 0.035733312768024564,
+   "energy_j": 2.351310882463508,
+   "idle_w": 31.428049893790302,
+   "mapper": "analytic",
+   "experts_s": 0.017801903951432163,
+   "refresh_s": 0,
+   "bus_bound_s": 0.020759087106622134,
+   "bus_j": 0.07934588143052385
+  },
+  "bus 2720|qwen4_35b_a3b|decode|1|accelforge": {
+   "tokens": 1.0,
+   "step_s": 0.007328778821377766,
+   "energy_j": 0.458720450946363,
+   "idle_w": 31.846723961239988,
+   "mapper": "accelforge",
+   "experts_s": 0.0013897758340732306,
+   "refresh_s": 0,
+   "bus_bound_s": 0.004302769507072743,
+   "bus_j": 0.01518488350527809
+  },
+  "bus 2720|qwen4_35b_a3b|decode|1|analytic": {
+   "tokens": 1.0,
+   "step_s": 0.007344801660246452,
+   "energy_j": 0.4533695742767419,
+   "idle_w": 31.626799517672783,
+   "mapper": "analytic",
+   "experts_s": 0.0013903709048276273,
+   "refresh_s": 0,
+   "bus_bound_s": 0.004402695667700904,
+   "bus_j": 0.01518488350527809
+  },
+  "bus 3396|qwen3_8b|decode|16|accelforge": {
+   "tokens": 16.0,
+   "step_s": 0.03961148443253575,
+   "energy_j": 3.161231662068638,
+   "idle_w": 33.47770901060499,
+   "mapper": "accelforge",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0,
+   "bus_j": 0.07696714009494955
+  },
+  "bus 3396|qwen3_8b|decode|16|analytic": {
+   "tokens": 16.0,
+   "step_s": 0.03828117890146064,
+   "energy_j": 2.963689999598495,
+   "idle_w": 32.613578792137645,
+   "mapper": "analytic",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0.012808814124058557,
+   "bus_j": 0.07696714009494955
+  },
+  "bus 3396|qwen3_8b|decode|1|accelforge": {
+   "tokens": 1.0,
+   "step_s": 0.009838021466958799,
+   "energy_j": 0.8124549724252534,
+   "idle_w": 33.131432572255505,
+   "mapper": "accelforge",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0.007366928127745311,
+   "bus_j": 0.03544688002257337
+  },
+  "bus 3396|qwen3_8b|decode|1|analytic": {
+   "tokens": 1.0,
+   "step_s": 0.009782900170050384,
+   "energy_j": 0.7713356432367587,
+   "idle_w": 32.001066801730126,
+   "mapper": "analytic",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0.009665464769811522,
+   "bus_j": 0.03544688002257337
+  },
+  "bus 3396|qwen4_35b_a3b|decode|16|accelforge": {
+   "tokens": 16.0,
+   "step_s": 0.0315748623719765,
+   "energy_j": 2.2353696970738697,
+   "idle_w": 31.83822349136015,
+   "mapper": "accelforge",
+   "experts_s": 0.014258969837216268,
+   "refresh_s": 0,
+   "bus_bound_s": 0.014271061428163962,
+   "bus_j": 0.0798470475569837
+  },
+  "bus 3396|qwen4_35b_a3b|decode|16|analytic": {
+   "tokens": 16.0,
+   "step_s": 0.03195108658128458,
+   "energy_j": 2.241074709424671,
+   "idle_w": 31.794043583973767,
+   "mapper": "analytic",
+   "experts_s": 0.014258969837216268,
+   "refresh_s": 0,
+   "bus_bound_s": 0.01437316072676467,
+   "bus_j": 0.07934588143052385
+  },
+  "bus 3396|qwen4_35b_a3b|decode|1|accelforge": {
+   "tokens": 1.0,
+   "step_s": 0.00651938830386733,
+   "energy_j": 0.4350844961491462,
+   "idle_w": 32.28209933874715,
+   "mapper": "accelforge",
+   "experts_s": 0.0011143561953566234,
+   "refresh_s": 0,
+   "bus_bound_s": 0.0028240685421483855,
+   "bus_j": 0.01518488350527809
+  },
+  "bus 3396|qwen4_35b_a3b|decode|1|analytic": {
+   "tokens": 1.0,
+   "step_s": 0.006522386014207111,
+   "energy_j": 0.4293512934468119,
+   "idle_w": 32.039558655242296,
+   "mapper": "analytic",
+   "experts_s": 0.00111495126611102,
+   "refresh_s": 0,
+   "bus_bound_s": 0.0031037823047090603,
+   "bus_j": 0.01518488350527809
+  },
+  "bus 4096|qwen3_8b|decode|16|accelforge": {
+   "tokens": 16.0,
+   "step_s": 0.03946840582560993,
+   "energy_j": 3.157433266918982,
+   "idle_w": 33.5056811207789,
+   "mapper": "accelforge",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0,
+   "bus_j": 0.07696714009494955
+  },
+  "bus 4096|qwen3_8b|decode|16|analytic": {
+   "tokens": 16.0,
+   "step_s": 0.03644991927630164,
+   "energy_j": 2.910542223623124,
+   "idle_w": 32.83370191571507,
+   "mapper": "analytic",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0.010977566917839488,
+   "bus_j": 0.07696714009494955
+  },
+  "bus 4096|qwen3_8b|decode|1|accelforge": {
+   "tokens": 1.0,
+   "step_s": 0.008917755586000695,
+   "energy_j": 0.7733417408843253,
+   "idle_w": 33.238001672287005,
+   "mapper": "accelforge",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0.0032385666417618277,
+   "bus_j": 0.03544688002257337
+  },
+  "bus 4096|qwen3_8b|decode|1|analytic": {
+   "tokens": 1.0,
+   "step_s": 0.008322162663216552,
+   "energy_j": 0.7286649000594597,
+   "idle_w": 32.63139155722126,
+   "mapper": "analytic",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0.00662818373441928,
+   "bus_j": 0.03544688002257337
+  },
+  "bus 4096|qwen4_35b_a3b|decode|16|accelforge": {
+   "tokens": 16.0,
+   "step_s": 0.02913712567794599,
+   "energy_j": 2.164391676559761,
+   "idle_w": 32.13349831096345,
+   "mapper": "accelforge",
+   "experts_s": 0.011823226383044508,
+   "refresh_s": 0,
+   "bus_bound_s": 0.011833324734133547,
+   "bus_j": 0.0798470475569837
+  },
+  "bus 4096|qwen4_35b_a3b|decode|16|analytic": {
+   "tokens": 16.0,
+   "step_s": 0.029501688265141955,
+   "energy_j": 2.1697435946634727,
+   "idle_w": 32.08291137393977,
+   "mapper": "analytic",
+   "experts_s": 0.011823226383044508,
+   "refresh_s": 0,
+   "bus_bound_s": 0.011833324734133547,
+   "bus_j": 0.07934588143052385
+  },
+  "bus 4096|qwen4_35b_a3b|decode|1|accelforge": {
+   "tokens": 1.0,
+   "step_s": 0.005988405506777834,
+   "energy_j": 0.4140481727654454,
+   "idle_w": 32.380845713931244,
+   "mapper": "accelforge",
+   "experts_s": 0.0009249669975982306,
+   "refresh_s": 0,
+   "bus_bound_s": 0.002575462277699024,
+   "bus_j": 0.01518488350527809
+  },
+  "bus 4096|qwen4_35b_a3b|decode|1|analytic": {
+   "tokens": 1.0,
+   "step_s": 0.0059956700205641865,
+   "energy_j": 0.4139987304496311,
+   "idle_w": 32.36680823509083,
+   "mapper": "analytic",
+   "experts_s": 0.000925562068352628,
+   "refresh_s": 0,
+   "bus_bound_s": 0.0025768160636652775,
+   "bus_j": 0.01518488350527809
+  },
+  "bus 4608|qwen3_8b|decode|16|accelforge": {
+   "tokens": 16.0,
+   "step_s": 0.03939853794796287,
+   "energy_j": 3.155670146702164,
+   "idle_w": 33.521735475216374,
+   "mapper": "accelforge",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0,
+   "bus_j": 0.07696714009494955
+  },
+  "bus 4608|qwen3_8b|decode|16|analytic": {
+   "tokens": 16.0,
+   "step_s": 0.0354627831355016,
+   "energy_j": 2.8819465705153138,
+   "idle_w": 32.963232481422075,
+   "mapper": "analytic",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0.009990437471439472,
+   "bus_j": 0.07696714009494955
+  },
+  "bus 4608|qwen3_8b|decode|1|accelforge": {
+   "tokens": 1.0,
+   "step_s": 0.008564058947713142,
+   "energy_j": 0.7590869451465625,
+   "idle_w": 33.31736028385122,
+   "mapper": "accelforge",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0.0024259849570213237,
+   "bus_j": 0.03544688002257337
+  },
+  "bus 4608|qwen3_8b|decode|1|analytic": {
+   "tokens": 1.0,
+   "step_s": 0.007603954920174638,
+   "energy_j": 0.7075358481496703,
+   "idle_w": 33.02875177341507,
+   "mapper": "analytic",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0.005442340019404942,
+   "bus_j": 0.03544688002257337
+  },
+  "bus 4608|qwen4_35b_a3b|decode|16|accelforge": {
+   "tokens": 16.0,
+   "step_s": 0.027823109840099617,
+   "energy_j": 2.1261664534244313,
+   "idle_w": 32.31527812128554,
+   "mapper": "accelforge",
+   "experts_s": 0.010510284996398188,
+   "refresh_s": 0,
+   "bus_bound_s": 0.010519195057808997,
+   "bus_j": 0.0798470475569837
+  },
+  "bus 4608|qwen4_35b_a3b|decode|16|analytic": {
+   "tokens": 16.0,
+   "step_s": 0.02818767242729559,
+   "energy_j": 2.131520490425645,
+   "idle_w": 32.26007327172363,
+   "mapper": "analytic",
+   "experts_s": 0.010510284996398188,
+   "refresh_s": 0,
+   "bus_bound_s": 0.010519195057808997,
+   "bus_j": 0.07934588143052385
+  },
+  "bus 4608|qwen4_35b_a3b|decode|1|accelforge": {
+   "tokens": 1.0,
+   "step_s": 0.005713910206789537,
+   "energy_j": 0.4059709238251696,
+   "idle_w": 32.565011294113525,
+   "mapper": "accelforge",
+   "experts_s": 0.0008268500548682111,
+   "refresh_s": 0,
+   "bus_bound_s": 0.0015271197525041462,
+   "bus_j": 0.01518488350527809
+  },
+  "bus 4608|qwen4_35b_a3b|decode|1|analytic": {
+   "tokens": 1.0,
+   "step_s": 0.005726328278573615,
+   "energy_j": 0.40607449659262745,
+   "idle_w": 32.55021399541395,
+   "mapper": "analytic",
+   "experts_s": 0.000829486138691012,
+   "refresh_s": 0,
+   "bus_bound_s": 0.0015277222616429723,
+   "bus_j": 0.01518488350527809
+  },
+  "bus 5120|qwen3_8b|decode|16|accelforge": {
+   "tokens": 16.0,
+   "step_s": 0.03934917612012287,
+   "energy_j": 3.154505660449283,
+   "idle_w": 33.53516937919357,
+   "mapper": "accelforge",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0,
+   "bus_j": 0.07696714009494955
+  },
+  "bus 5120|qwen3_8b|decode|16|analytic": {
+   "tokens": 16.0,
+   "step_s": 0.034770244777741606,
+   "energy_j": 2.861951060947599,
+   "idle_w": 33.06036407307917,
+   "mapper": "analytic",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0,
+   "bus_j": 0.07696714009494955
+  },
+  "bus 5120|qwen3_8b|decode|1|accelforge": {
+   "tokens": 1.0,
+   "step_s": 0.008416470143627433,
+   "energy_j": 0.7541931614675575,
+   "idle_w": 33.407261039249676,
+   "mapper": "accelforge",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0,
+   "bus_j": 0.03544688002257337
+  },
+  "bus 5120|qwen3_8b|decode|1|analytic": {
+   "tokens": 1.0,
+   "step_s": 0.007182814745739619,
+   "energy_j": 0.6948127984441234,
+   "idle_w": 33.30304896094447,
+   "mapper": "analytic",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0,
+   "bus_j": 0.03544688002257337
+  },
+  "bus 5120|qwen4_35b_a3b|decode|16|accelforge": {
+   "tokens": 16.0,
+   "step_s": 0.026886855929850285,
+   "energy_j": 2.098853964410457,
+   "idle_w": 32.452341442927015,
+   "mapper": "accelforge",
+   "experts_s": 0.00957489064710879,
+   "refresh_s": 0,
+   "bus_bound_s": 8.053178210809329e-06,
+   "bus_j": 0.0798470475569837
+  },
+  "bus 5120|qwen4_35b_a3b|decode|16|analytic": {
+   "tokens": 16.0,
+   "step_s": 0.027251418517046253,
+   "energy_j": 2.1042102115549963,
+   "idle_w": 32.39350082062748,
+   "mapper": "analytic",
+   "experts_s": 0.00957489064710879,
+   "refresh_s": 0,
+   "bus_bound_s": 8.053178210809329e-06,
+   "bus_j": 0.07934588143052385
+  },
+  "bus 5120|qwen4_35b_a3b|decode|1|accelforge": {
+   "tokens": 1.0,
+   "step_s": 0.005624923122743044,
+   "energy_j": 0.4032857275252369,
+   "idle_w": 32.62299681004908,
+   "mapper": "accelforge",
+   "experts_s": 0.0008034026458631914,
+   "refresh_s": 0,
+   "bus_bound_s": 0,
+   "bus_j": 0.01518488350527809
+  },
+  "bus 5120|qwen4_35b_a3b|decode|1|analytic": {
+   "tokens": 1.0,
+   "step_s": 0.0056415300726139,
+   "energy_j": 0.40352895447675424,
+   "idle_w": 32.60705663704377,
+   "mapper": "analytic",
+   "experts_s": 0.0008080797427543968,
+   "refresh_s": 0,
+   "bus_bound_s": 0,
+   "bus_j": 0.01518488350527809
+  },
+  "bus 6144|qwen3_8b|decode|16|accelforge": {
+   "tokens": 16.0,
+   "step_s": 0.039349171599121165,
+   "energy_j": 3.155062625844312,
+   "idle_w": 33.54929074659188,
+   "mapper": "accelforge",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0,
+   "bus_j": 0.07696714009494955
+  },
+  "bus 6144|qwen3_8b|decode|16|analytic": {
+   "tokens": 16.0,
+   "step_s": 0.0347702402567399,
+   "energy_j": 2.862443344477318,
+   "idle_w": 33.074485455711326,
+   "mapper": "analytic",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0,
+   "bus_j": 0.07696714009494955
+  },
+  "bus 6144|qwen3_8b|decode|1|accelforge": {
+   "tokens": 1.0,
+   "step_s": 0.00841157078791919,
+   "energy_j": 0.7541688605943063,
+   "idle_w": 33.42427031197528,
+   "mapper": "accelforge",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0,
+   "bus_j": 0.03544688002257337
+  },
+  "bus 6144|qwen3_8b|decode|1|analytic": {
+   "tokens": 1.0,
+   "step_s": 0.007182814745739619,
+   "energy_j": 0.6949144597846454,
+   "idle_w": 33.317169743865705,
+   "mapper": "analytic",
+   "experts_s": 0,
+   "refresh_s": 0,
+   "bus_bound_s": 0,
+   "bus_j": 0.03544688002257337
+  },
+  "bus 6144|qwen4_35b_a3b|decode|16|accelforge": {
+   "tokens": 16.0,
+   "step_s": 0.026885570523492785,
+   "energy_j": 2.0991967334499306,
+   "idle_w": 32.46665367012342,
+   "mapper": "accelforge",
+   "experts_s": 0.00957489064710879,
+   "refresh_s": 0,
+   "bus_bound_s": 6.767853410809327e-06,
+   "bus_j": 0.0798470475569837
+  },
+  "bus 6144|qwen4_35b_a3b|decode|16|analytic": {
+   "tokens": 16.0,
+   "step_s": 0.027250133110688735,
+   "energy_j": 2.1045581266920275,
+   "idle_w": 32.40780771105987,
+   "mapper": "analytic",
+   "experts_s": 0.00957489064710879,
+   "refresh_s": 0,
+   "bus_bound_s": 6.767853410809327e-06,
+   "bus_j": 0.07934588143052385
+  },
+  "bus 6144|qwen4_35b_a3b|decode|1|accelforge": {
+   "tokens": 1.0,
+   "step_s": 0.005624923122743044,
+   "energy_j": 0.4033652497275295,
+   "idle_w": 32.63711759297031,
+   "mapper": "accelforge",
+   "experts_s": 0.0008034026458631914,
+   "refresh_s": 0,
+   "bus_bound_s": 0,
+   "bus_j": 0.01518488350527809
+  },
+  "bus 6144|qwen4_35b_a3b|decode|1|analytic": {
+   "tokens": 1.0,
+   "step_s": 0.0056415300726139,
+   "energy_j": 0.40360871145773974,
+   "idle_w": 32.621177419964994,
+   "mapper": "analytic",
+   "experts_s": 0.0008080797427543968,
+   "refresh_s": 0,
+   "bus_bound_s": 0,
+   "bus_j": 0.01518488350527809
+  }
+ },
+ "pairs": {
+  "D over A|qwen4_35b_a3b|decode|1|accelforge": {
+   "speed": [
+    1.3123621407988537,
+    [
+     0.96975,
+     0.9005,
+     0.7855
+    ]
+   ],
+   "energy": [
+    0.8343530352835803,
+    [
+     0.89475,
+     0.78425,
+     0.664
+    ]
+   ],
+   "energy_same_traffic": [
+    0.9600595669772971,
+    [
+     0.66175,
+     0.58125,
+     0.53525
+    ]
+   ]
+  },
+  "D + bus over A|qwen4_35b_a3b|decode|1|accelforge": {
+   "speed": [
+    1.51773084998954,
+    [
+     1.0,
+     0.98925,
+     0.90225
+    ]
+   ],
+   "energy": [
+    0.7737941611798573,
+    [
+     0.9885,
+     0.89375,
+     0.73925
+    ]
+   ],
+   "energy_same_traffic": [
+    0.9559226898640769,
+    [
+     0.684,
+     0.59525,
+     0.54325
+    ]
+   ]
+  },
+  "D + bus over D|qwen4_35b_a3b|decode|1|accelforge": {
+   "speed": [
+    1.1564878342693394,
+    [
+     0.90625,
+     0.79725,
+     0.68575
+    ]
+   ],
+   "energy": [
+    0.9274181652816303,
+    [
+     0.74575,
+     0.6455,
+     0.57575
+    ]
+   ],
+   "energy_same_traffic": [
+    0.9933970036572531,
+    [
+     0.513,
+     0.50375,
+     0.49675
+    ]
+   ]
+  },
+  "D + bus, 1 MiB shared over D|qwen4_35b_a3b|decode|1|accelforge": {
+   "speed": [
+    1.1527332927349987,
+    [
+     0.91175,
+     0.8055,
+     0.68525
+    ]
+   ],
+   "energy": [
+    0.9310301055348249,
+    [
+     0.74925,
+     0.642,
+     0.5725
+    ]
+   ],
+   "energy_same_traffic": [
+    0.9956534838418387,
+    [
+     0.50825,
+     0.49875,
+     0.49575
+    ]
+   ]
+  },
+  "D, 256 KiB over A, 256 KiB|qwen4_35b_a3b|decode|1|accelforge": {
+   "speed": [
+    1.2935048983577788,
+    [
+     0.96125,
+     0.89,
+     0.77275
+    ]
+   ],
+   "energy": [
+    0.8376622000296153,
+    [
+     0.8925,
+     0.78125,
+     0.66
+    ]
+   ],
+   "energy_same_traffic": [
+    0.9580713106600781,
+    [
+     0.67125,
+     0.58825,
+     0.53725
+    ]
+   ]
+  },
+  "D over A|qwen4_35b_a3b|decode|1|analytic": {
+   "speed": [
+    1.3137056941424567,
+    [
+     0.97125,
+     0.90475,
+     0.79325
+    ]
+   ],
+   "energy": [
+    0.8234231960304943,
+    [
+     0.91675,
+     0.8095,
+     0.68675
+    ]
+   ],
+   "energy_same_traffic": [
+    0.9488035537537033,
+    [
+     0.71925,
+     0.62025,
+     0.55475
+    ]
+   ]
+  },
+  "D + bus over A|qwen4_35b_a3b|decode|1|analytic": {
+   "speed": [
+    1.5154517815912332,
+    [
+     1.0,
+     0.98925,
+     0.9005
+    ]
+   ],
+   "energy": [
+    0.7742356057547785,
+    [
+     0.9885,
+     0.8925,
+     0.73825
+    ]
+   ],
+   "energy_same_traffic": [
+    0.9560065818785749,
+    [
+     0.683,
+     0.5945,
+     0.54275
+    ]
+   ]
+  },
+  "D + bus over D|qwen4_35b_a3b|decode|1|analytic": {
+   "speed": [
+    1.153570231405954,
+    [
+     0.82975,
+     0.75075,
+     0.65825
+    ]
+   ],
+   "energy": [
+    0.9402645073483038,
+    [
+     0.65025,
+     0.58925,
+     0.5485
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0060333858131192,
+    [
+     0.5665,
+     0.5375,
+     0.52625
+    ]
+   ]
+  },
+  "D + bus, 1 MiB shared over D|qwen4_35b_a3b|decode|1|analytic": {
+   "speed": [
+    1.1516505068009018,
+    [
+     0.84,
+     0.75625,
+     0.65875
+    ]
+   ],
+   "energy": [
+    0.9432663755943683,
+    [
+     0.6545,
+     0.59425,
+     0.54475
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0083411565249414,
+    [
+     0.575,
+     0.54725,
+     0.52775
+    ]
+   ]
+  },
+  "D, 256 KiB over A, 256 KiB|qwen4_35b_a3b|decode|1|analytic": {
+   "speed": [
+    1.2950067707683992,
+    [
+     0.964,
+     0.89525,
+     0.78375
+    ]
+   ],
+   "energy": [
+    0.8269621076423123,
+    [
+     0.91375,
+     0.806,
+     0.68275
+    ]
+   ],
+   "energy_same_traffic": [
+    0.9472321917503566,
+    [
+     0.72775,
+     0.62675,
+     0.557
+    ]
+   ]
+  },
+  "D over A|qwen4_35b_a3b|decode|16|accelforge": {
+   "speed": [
+    1.6335069426821476,
+    [
+     1.0,
+     0.9925,
+     0.92725
+    ]
+   ],
+   "energy": [
+    0.752769425746216,
+    [
+     0.98425,
+     0.91175,
+     0.76975
+    ]
+   ],
+   "energy_same_traffic": [
+    0.9662540876841746,
+    [
+     0.646,
+     0.57075,
+     0.531
+    ]
+   ]
+  },
+  "D + bus over A|qwen4_35b_a3b|decode|16|accelforge": {
+   "speed": [
+    1.9048164754385997,
+    [
+     1.0,
+     1.0,
+     0.971
+    ]
+   ],
+   "energy": [
+    0.7088865984410563,
+    [
+     0.998,
+     0.954,
+     0.81175
+    ]
+   ],
+   "energy_same_traffic": [
+    0.9752550347341801,
+    [
+     0.5875,
+     0.53725,
+     0.5165
+    ]
+   ]
+  },
+  "D + bus over D|qwen4_35b_a3b|decode|16|accelforge": {
+   "speed": [
+    1.1660902232291548,
+    [
+     0.84575,
+     0.7585,
+     0.66
+    ]
+   ],
+   "energy": [
+    0.9417048224804576,
+    [
+     0.6435,
+     0.5795,
+     0.543
+    ]
+   ],
+   "energy_same_traffic": [
+    1.006658591787652,
+    [
+     0.57675,
+     0.544,
+     0.5305
+    ]
+   ]
+  },
+  "D + bus, 1 MiB shared over D|qwen4_35b_a3b|decode|16|accelforge": {
+   "speed": [
+    1.173913140186946,
+    [
+     0.86675,
+     0.7745,
+     0.67125
+    ]
+   ],
+   "energy": [
+    0.946255668091057,
+    [
+     0.629,
+     0.5805,
+     0.537
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0139096533962086,
+    [
+     0.621,
+     0.56375,
+     0.5375
+    ]
+   ]
+  },
+  "D, 256 KiB over A, 256 KiB|qwen4_35b_a3b|decode|16|accelforge": {
+   "speed": [
+    1.607545065444688,
+    [
+     0.99975,
+     0.99,
+     0.92275
+    ]
+   ],
+   "energy": [
+    0.7553815559457533,
+    [
+     0.98375,
+     0.91,
+     0.76775
+    ]
+   ],
+   "energy_same_traffic": [
+    0.9637704082196494,
+    [
+     0.66025,
+     0.578,
+     0.5335
+    ]
+   ]
+  },
+  "D over A|qwen4_35b_a3b|decode|16|analytic": {
+   "speed": [
+    1.6425086832252853,
+    [
+     1.0,
+     0.9935,
+     0.93
+    ]
+   ],
+   "energy": [
+    0.755031996216215,
+    [
+     0.985,
+     0.91075,
+     0.76925
+    ]
+   ],
+   "energy_same_traffic": [
+    0.9739428574266749,
+    [
+     0.60875,
+     0.55075,
+     0.52025
+    ]
+   ]
+  },
+  "D + bus over A|qwen4_35b_a3b|decode|16|analytic": {
+   "speed": [
+    1.9123635323362393,
+    [
+     1.0,
+     1.0,
+     0.97425
+    ]
+   ],
+   "energy": [
+    0.710988815199375,
+    [
+     0.99775,
+     0.95325,
+     0.81175
+    ]
+   ],
+   "energy_same_traffic": [
+    0.9828416034009498,
+    [
+     0.55225,
+     0.52075,
+     0.50625
+    ]
+   ]
+  },
+  "D + bus over D|qwen4_35b_a3b|decode|16|analytic": {
+   "speed": [
+    1.1642943211606394,
+    [
+     0.84725,
+     0.75875,
+     0.661
+    ]
+   ],
+   "energy": [
+    0.9416671329989204,
+    [
+     0.64425,
+     0.5785,
+     0.54325
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0065041565572561,
+    [
+     0.576,
+     0.542,
+     0.53025
+    ]
+   ]
+  },
+  "D + bus, 1 MiB shared over D|qwen4_35b_a3b|decode|16|analytic": {
+   "speed": [
+    1.1730566211994142,
+    [
+     0.87,
+     0.77725,
+     0.67275
+    ]
+   ],
+   "energy": [
+    0.941160647320763,
+    [
+     0.65275,
+     0.59025,
+     0.5435
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0090419978172656,
+    [
+     0.59275,
+     0.548,
+     0.53125
+    ]
+   ]
+  },
+  "D, 256 KiB over A, 256 KiB|qwen4_35b_a3b|decode|16|analytic": {
+   "speed": [
+    1.616641430718775,
+    [
+     1.0,
+     0.9925,
+     0.92525
+    ]
+   ],
+   "energy": [
+    0.7575369987514419,
+    [
+     0.98425,
+     0.90875,
+     0.76725
+    ]
+   ],
+   "energy_same_traffic": [
+    0.9712958366179015,
+    [
+     0.6225,
+     0.55875,
+     0.524
+    ]
+   ]
+  },
+  "D over A|qwen4_35b_a3b|decode|64|accelforge": {
+   "speed": [
+    1.7594647466334246,
+    [
+     1.0,
+     0.9975,
+     0.95425
+    ]
+   ],
+   "energy": [
+    0.7348735804714018,
+    [
+     0.991,
+     0.9245,
+     0.78075
+    ]
+   ],
+   "energy_same_traffic": [
+    0.9945760448041027,
+    [
+     0.5005,
+     0.49725,
+     0.4865
+    ]
+   ]
+  },
+  "D + bus over A|qwen4_35b_a3b|decode|64|accelforge": {
+   "speed": [
+    1.9523674737443406,
+    [
+     1.0,
+     1.0,
+     0.97775
+    ]
+   ],
+   "energy": [
+    0.7040213509045387,
+    [
+     0.998,
+     0.95675,
+     0.8175
+    ]
+   ],
+   "energy_same_traffic": [
+    1.001187571058937,
+    [
+     0.53975,
+     0.523,
+     0.52125
+    ]
+   ]
+  },
+  "D + bus over D|qwen4_35b_a3b|decode|64|accelforge": {
+   "speed": [
+    1.10963716521176,
+    [
+     0.804,
+     0.706,
+     0.62
+    ]
+   ],
+   "energy": [
+    0.9580169564034778,
+    [
+     0.611,
+     0.5615,
+     0.53325
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0045691391750087,
+    [
+     0.5505,
+     0.52925,
+     0.52175
+    ]
+   ]
+  },
+  "D + bus, 1 MiB shared over D|qwen4_35b_a3b|decode|64|accelforge": {
+   "speed": [
+    1.1224837292166796,
+    [
+     0.8445,
+     0.73675,
+     0.63925
+    ]
+   ],
+   "energy": [
+    0.9472293769165203,
+    [
+     0.672,
+     0.59525,
+     0.54225
+    ]
+   ],
+   "energy_same_traffic": [
+    0.9987355693820861,
+    [
+     0.481,
+     0.48775,
+     0.48525
+    ]
+   ]
+  },
+  "D, 256 KiB over A, 256 KiB|qwen4_35b_a3b|decode|64|accelforge": {
+   "speed": [
+    1.7372493472335382,
+    [
+     1.0,
+     0.997,
+     0.952
+    ]
+   ],
+   "energy": [
+    0.7364594720848353,
+    [
+     0.99075,
+     0.92275,
+     0.78
+    ]
+   ],
+   "energy_same_traffic": [
+    0.9913660479685888,
+    [
+     0.518,
+     0.508,
+     0.4925
+    ]
+   ]
+  },
+  "D over A|qwen4_35b_a3b|decode|64|analytic": {
+   "speed": [
+    1.7644862571186188,
+    [
+     1.0,
+     0.998,
+     0.9565
+    ]
+   ],
+   "energy": [
+    0.7296853757070678,
+    [
+     0.99275,
+     0.93325,
+     0.78825
+    ]
+   ],
+   "energy_same_traffic": [
+    0.9942580405281349,
+    [
+     0.50525,
+     0.50175,
+     0.48875
+    ]
+   ]
+  },
+  "D + bus over A|qwen4_35b_a3b|decode|64|analytic": {
+   "speed": [
+    1.9568472573363824,
+    [
+     1.0,
+     1.0,
+     0.981
+    ]
+   ],
+   "energy": [
+    0.6984992192703381,
+    [
+     0.9985,
+     0.96275,
+     0.82475
+    ]
+   ],
+   "energy_same_traffic": [
+    1.000720133814401,
+    [
+     0.5335,
+     0.518,
+     0.51875
+    ]
+   ]
+  },
+  "D + bus over D|qwen4_35b_a3b|decode|64|analytic": {
+   "speed": [
+    1.1090181345656307,
+    [
+     0.806,
+     0.70825,
+     0.6225
+    ]
+   ],
+   "energy": [
+    0.9572608175043794,
+    [
+     0.6165,
+     0.5635,
+     0.5325
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0044502770310897,
+    [
+     0.5485,
+     0.52925,
+     0.52125
+    ]
+   ]
+  },
+  "D + bus, 1 MiB shared over D|qwen4_35b_a3b|decode|64|analytic": {
+   "speed": [
+    1.1214283017648594,
+    [
+     0.84775,
+     0.738,
+     0.63925
+    ]
+   ],
+   "energy": [
+    0.9531825233372004,
+    [
+     0.651,
+     0.58525,
+     0.53625
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0052546066916737,
+    [
+     0.5545,
+     0.5315,
+     0.5205
+    ]
+   ]
+  },
+  "D, 256 KiB over A, 256 KiB|qwen4_35b_a3b|decode|64|analytic": {
+   "speed": [
+    1.7426877819307607,
+    [
+     1.0,
+     0.9975,
+     0.9545
+    ]
+   ],
+   "energy": [
+    0.7312318978382031,
+    [
+     0.99275,
+     0.93125,
+     0.78725
+    ]
+   ],
+   "energy_same_traffic": [
+    0.9910317477563902,
+    [
+     0.524,
+     0.51025,
+     0.49275
+    ]
+   ]
+  },
+  "D over A|qwen4_35b_a3b|prefill|1|accelforge": {
+   "speed": [
+    1.3869450105228023,
+    [
+     0.99925,
+     0.97375,
+     0.85025
+    ]
+   ],
+   "energy": [
+    0.8378850568145864,
+    [
+     0.9335,
+     0.79925,
+     0.66925
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0048941235941993,
+    [
+     0.5495,
+     0.52975,
+     0.5235
+    ]
+   ]
+  },
+  "D + bus over A|qwen4_35b_a3b|prefill|1|accelforge": {
+   "speed": [
+    1.3769676650571232,
+    [
+     0.99975,
+     0.9745,
+     0.8465
+    ]
+   ],
+   "energy": [
+    0.8411246398212214,
+    [
+     0.9365,
+     0.79575,
+     0.6555
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0051791821228098,
+    [
+     0.53825,
+     0.531,
+     0.5235
+    ]
+   ]
+  },
+  "D + bus over D|qwen4_35b_a3b|prefill|1|accelforge": {
+   "speed": [
+    0.9928062429368284,
+    [
+     0.565,
+     0.53375,
+     0.5155
+    ]
+   ],
+   "energy": [
+    1.003866381170409,
+    [
+     0.5405,
+     0.52825,
+     0.5185
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0001334021165456,
+    [
+     0.5185,
+     0.51375,
+     0.50725
+    ]
+   ]
+  },
+  "D over A|qwen4_35b_a3b|prefill|1|analytic": {
+   "speed": [
+    1.8027457168697045,
+    [
+     1.0,
+     0.9995,
+     0.97125
+    ]
+   ],
+   "energy": [
+    0.7265333371485805,
+    [
+     0.99625,
+     0.9355,
+     0.7865
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0545667760695079,
+    [
+     0.74825,
+     0.6535,
+     0.58975
+    ]
+   ]
+  },
+  "D + bus over A|qwen4_35b_a3b|prefill|1|analytic": {
+   "speed": [
+    1.7915275728540254,
+    [
+     1.0,
+     0.99975,
+     0.971
+    ]
+   ],
+   "energy": [
+    0.7291441014617193,
+    [
+     0.996,
+     0.93625,
+     0.78025
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0549831346464407,
+    [
+     0.7505,
+     0.6415,
+     0.58175
+    ]
+   ]
+  },
+  "D + bus over D|qwen4_35b_a3b|prefill|1|analytic": {
+   "speed": [
+    0.9937771900325697,
+    [
+     0.5665,
+     0.5325,
+     0.51225
+    ]
+   ],
+   "energy": [
+    1.0035934542568758,
+    [
+     0.541,
+     0.52525,
+     0.52025
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0000712621852357,
+    [
+     0.51575,
+     0.5125,
+     0.5095
+    ]
+   ]
+  },
+  "D + bus, 1 MiB shared over D|qwen4_35b_a3b|prefill|1|analytic": {
+   "speed": [
+    1.0004638185777688,
+    [
+     0.489,
+     0.49425,
+     0.4995
+    ]
+   ],
+   "energy": [
+    1.0011871558534404,
+    [
+     0.5245,
+     0.518,
+     0.5155
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0014485670113384,
+    [
+     0.52025,
+     0.51875,
+     0.5125
+    ]
+   ]
+  },
+  "D over A|qwen3_8b|decode|1|accelforge": {
+   "speed": [
+    1.5234260788181526,
+    [
+     0.9715,
+     0.93,
+     0.84025
+    ]
+   ],
+   "energy": [
+    0.7786117600858975,
+    [
+     0.92175,
+     0.83175,
+     0.705
+    ]
+   ],
+   "energy_same_traffic": [
+    0.9418049488724975,
+    [
+     0.7135,
+     0.61425,
+     0.54925
+    ]
+   ]
+  },
+  "D + bus over A|qwen3_8b|decode|1|accelforge": {
+   "speed": [
+    1.780294152512156,
+    [
+     1.0,
+     0.99875,
+     0.9575
+    ]
+   ],
+   "energy": [
+    0.7234832861918628,
+    [
+     0.99675,
+     0.95025,
+     0.80675
+    ]
+   ],
+   "energy_same_traffic": [
+    0.9336981189415082,
+    [
+     0.791,
+     0.65675,
+     0.57325
+    ]
+   ]
+  },
+  "D + bus over D|qwen3_8b|decode|1|accelforge": {
+   "speed": [
+    1.1686121021987999,
+    [
+     0.959,
+     0.8725,
+     0.7445
+    ]
+   ],
+   "energy": [
+    0.9291964535856061,
+    [
+     0.8355,
+     0.70575,
+     0.608
+    ]
+   ],
+   "energy_same_traffic": [
+    0.9875373084221839,
+    [
+     0.59175,
+     0.54375,
+     0.51525
+    ]
+   ]
+  },
+  "D over A|qwen3_8b|decode|1|analytic": {
+   "speed": [
+    1.3415055525755533,
+    [
+     0.902,
+     0.855,
+     0.7795
+    ]
+   ],
+   "energy": [
+    0.8012001097736852,
+    [
+     0.92675,
+     0.83675,
+     0.7215
+    ]
+   ],
+   "energy_same_traffic": [
+    0.9120832470704296,
+    [
+     0.86325,
+     0.71875,
+     0.60925
+    ]
+   ]
+  },
+  "D + bus over A|qwen3_8b|decode|1|analytic": {
+   "speed": [
+    1.82656926271076,
+    [
+     0.99975,
+     0.9945,
+     0.947
+    ]
+   ],
+   "energy": [
+    0.7219925575166201,
+    [
+     0.992,
+     0.9325,
+     0.7895
+    ]
+   ],
+   "energy_same_traffic": [
+    0.9271806448721737,
+    [
+     0.798,
+     0.657,
+     0.5755
+    ]
+   ]
+  },
+  "D + bus over D|qwen3_8b|decode|1|analytic": {
+   "speed": [
+    1.3615815895833856,
+    [
+     0.901,
+     0.84775,
+     0.75575
+    ]
+   ],
+   "energy": [
+    0.9011388649466875,
+    [
+     0.6965,
+     0.62275,
+     0.56825
+    ]
+   ],
+   "energy_same_traffic": [
+    1.013169862093549,
+    [
+     0.6445,
+     0.58375,
+     0.54475
+    ]
+   ]
+  },
+  "D + bus, 1 MiB shared over D|qwen3_8b|decode|1|analytic": {
+   "speed": [
+    1.3618253572789514,
+    [
+     0.8995,
+     0.84875,
+     0.75425
+    ]
+   ],
+   "energy": [
+    0.9018713554976644,
+    [
+     0.6955,
+     0.6255,
+     0.56825
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0140147029337934,
+    [
+     0.6495,
+     0.58575,
+     0.54725
+    ]
+   ]
+  },
+  "D over A|qwen3_8b|decode|16|accelforge": {
+   "speed": [
+    1.5485538285450022,
+    [
+     0.99975,
+     0.99025,
+     0.91025
+    ]
+   ],
+   "energy": [
+    0.8140119270904119,
+    [
+     0.9605,
+     0.846,
+     0.69725
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0009131080903815,
+    [
+     0.5375,
+     0.52575,
+     0.52325
+    ]
+   ]
+  },
+  "D + bus over A|qwen3_8b|decode|16|accelforge": {
+   "speed": [
+    1.558055412947794,
+    [
+     1.0,
+     0.9945,
+     0.92325
+    ]
+   ],
+   "energy": [
+    0.8129765686506681,
+    [
+     0.9745,
+     0.86325,
+     0.70975
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0026102759867839,
+    [
+     0.5235,
+     0.5175,
+     0.5155
+    ]
+   ]
+  },
+  "D + bus over D|qwen3_8b|decode|16|accelforge": {
+   "speed": [
+    1.0061357792203576,
+    [
+     0.594,
+     0.55525,
+     0.52725
+    ]
+   ],
+   "energy": [
+    0.9987280795215807,
+    [
+     0.532,
+     0.517,
+     0.506
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0012894781141741,
+    [
+     0.5035,
+     0.5065,
+     0.50675
+    ]
+   ]
+  },
+  "D + bus, 1 MiB shared over D|qwen3_8b|decode|16|accelforge": {
+   "speed": [
+    1.0066119242107996,
+    [
+     0.5925,
+     0.55475,
+     0.528
+    ]
+   ],
+   "energy": [
+    0.9991214764461214,
+    [
+     0.53225,
+     0.518,
+     0.50775
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0018818549700925,
+    [
+     0.5065,
+     0.506,
+     0.508
+    ]
+   ]
+  },
+  "D, 256 KiB over A, 256 KiB|qwen3_8b|decode|16|accelforge": {
+   "speed": [
+    1.5168359037272203,
+    [
+     0.999,
+     0.98625,
+     0.9
+    ]
+   ],
+   "energy": [
+    0.818459949521604,
+    [
+     0.9545,
+     0.83725,
+     0.69225
+    ]
+   ],
+   "energy_same_traffic": [
+    0.9962295367102046,
+    [
+     0.48925,
+     0.489,
+     0.485
+    ]
+   ]
+  },
+  "D over A|qwen3_8b|decode|16|analytic": {
+   "speed": [
+    1.8442207997631672,
+    [
+     1.0,
+     0.99975,
+     0.97075
+    ]
+   ],
+   "energy": [
+    0.7477785364611031,
+    [
+     0.995,
+     0.9315,
+     0.78125
+    ]
+   ],
+   "energy_same_traffic": [
+    1.012844007303529,
+    [
+     0.5865,
+     0.5505,
+     0.5355
+    ]
+   ]
+  },
+  "D + bus over A|qwen3_8b|decode|16|analytic": {
+   "speed": [
+    2.0231256486883438,
+    [
+     1.0,
+     1.0,
+     0.98625
+    ]
+   ],
+   "energy": [
+    0.7233467078149423,
+    [
+     0.99725,
+     0.947,
+     0.8005
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0203396729477736,
+    [
+     0.6275,
+     0.572,
+     0.5455
+    ]
+   ]
+  },
+  "D + bus over D|qwen3_8b|decode|16|analytic": {
+   "speed": [
+    1.0970083674081494,
+    [
+     0.80875,
+     0.69275,
+     0.5985
+    ]
+   ],
+   "energy": [
+    0.9673274539788402,
+    [
+     0.57575,
+     0.5375,
+     0.51525
+    ]
+   ],
+   "energy_same_traffic": [
+    1.004985119226831,
+    [
+     0.55725,
+     0.5345,
+     0.52525
+    ]
+   ]
+  },
+  "D + bus, 1 MiB shared over D|qwen3_8b|decode|16|analytic": {
+   "speed": [
+    1.1013747953548625,
+    [
+     0.816,
+     0.702,
+     0.606
+    ]
+   ],
+   "energy": [
+    0.966626444375416,
+    [
+     0.58425,
+     0.54125,
+     0.516
+    ]
+   ],
+   "energy_same_traffic": [
+    1.005863896631846,
+    [
+     0.56425,
+     0.537,
+     0.52375
+    ]
+   ]
+  },
+  "D, 256 KiB over A, 256 KiB|qwen3_8b|decode|16|analytic": {
+   "speed": [
+    1.81419233717499,
+    [
+     1.0,
+     0.99975,
+     0.96775
+    ]
+   ],
+   "energy": [
+    0.7502914038100067,
+    [
+     0.9945,
+     0.92975,
+     0.77875
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0084409711206368,
+    [
+     0.56425,
+     0.54025,
+     0.52825
+    ]
+   ]
+  },
+  "D over A|qwen3_8b|decode|64|accelforge": {
+   "speed": [
+    1.6112702792725626,
+    [
+     0.99975,
+     0.99425,
+     0.9225
+    ]
+   ],
+   "energy": [
+    0.7972607106880386,
+    [
+     0.961,
+     0.85175,
+     0.705
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0090472468478084,
+    [
+     0.59175,
+     0.5545,
+     0.536
+    ]
+   ]
+  },
+  "D + bus over A|qwen3_8b|decode|64|accelforge": {
+   "speed": [
+    1.6126501529209067,
+    [
+     1.0,
+     0.99575,
+     0.9305
+    ]
+   ],
+   "energy": [
+    0.7977853571934831,
+    [
+     0.975,
+     0.86925,
+     0.71425
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0104766271814538,
+    [
+     0.56925,
+     0.54,
+     0.52975
+    ]
+   ]
+  },
+  "D + bus over D|qwen3_8b|decode|64|accelforge": {
+   "speed": [
+    1.000856388692881,
+    [
+     0.5715,
+     0.5435,
+     0.52475
+    ]
+   ],
+   "energy": [
+    1.0006580614075309,
+    [
+     0.476,
+     0.4855,
+     0.495
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0010309745422645,
+    [
+     0.5025,
+     0.5035,
+     0.50525
+    ]
+   ]
+  },
+  "D over A|qwen3_8b|decode|64|analytic": {
+   "speed": [
+    1.843696833418219,
+    [
+     1.0,
+     0.99975,
+     0.971
+    ]
+   ],
+   "energy": [
+    0.7322616251545576,
+    [
+     0.997,
+     0.9405,
+     0.7935
+    ]
+   ],
+   "energy_same_traffic": [
+    1.012460313615776,
+    [
+     0.58175,
+     0.54875,
+     0.53425
+    ]
+   ]
+  },
+  "D + bus over A|qwen3_8b|decode|64|analytic": {
+   "speed": [
+    2.0267276618748875,
+    [
+     1.0,
+     1.0,
+     0.98675
+    ]
+   ],
+   "energy": [
+    0.7057077051190007,
+    [
+     0.9985,
+     0.95475,
+     0.81325
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0203633028258658,
+    [
+     0.62475,
+     0.5715,
+     0.54575
+    ]
+   ]
+  },
+  "D + bus over D|qwen3_8b|decode|64|analytic": {
+   "speed": [
+    1.0992738204780277,
+    [
+     0.81425,
+     0.69475,
+     0.6005
+    ]
+   ],
+   "energy": [
+    0.963737113726324,
+    [
+     0.581,
+     0.53875,
+     0.51675
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0052849737643572,
+    [
+     0.55975,
+     0.5375,
+     0.524
+    ]
+   ]
+  },
+  "D + bus, 1 MiB shared over D|qwen3_8b|decode|64|analytic": {
+   "speed": [
+    1.1034263994453184,
+    [
+     0.82,
+     0.7025,
+     0.60825
+    ]
+   ],
+   "energy": [
+    0.9631986512015427,
+    [
+     0.5905,
+     0.54675,
+     0.51675
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0063651161192801,
+    [
+     0.56575,
+     0.53975,
+     0.5255
+    ]
+   ]
+  },
+  "D over A|qwen3_8b|prefill|1|accelforge": {
+   "speed": [
+    1.4477297192610645,
+    [
+     0.99825,
+     0.9835,
+     0.878
+    ]
+   ],
+   "energy": [
+    0.8353942441386413,
+    [
+     0.925,
+     0.799,
+     0.66175
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0372694075942244,
+    [
+     0.695,
+     0.61575,
+     0.567
+    ]
+   ]
+  },
+  "D + bus over A|qwen3_8b|prefill|1|accelforge": {
+   "speed": [
+    1.447547972890438,
+    [
+     0.99975,
+     0.98275,
+     0.883
+    ]
+   ],
+   "energy": [
+    0.8357419353891342,
+    [
+     0.92925,
+     0.7985,
+     0.66675
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0379515420343275,
+    [
+     0.686,
+     0.6085,
+     0.56175
+    ]
+   ]
+  },
+  "D + bus over D|qwen3_8b|prefill|1|accelforge": {
+   "speed": [
+    0.9998744611178393,
+    [
+     0.50925,
+     0.508,
+     0.5015
+    ]
+   ],
+   "energy": [
+    1.0004162001988073,
+    [
+     0.52275,
+     0.51775,
+     0.51475
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0003484111471956,
+    [
+     0.51375,
+     0.5115,
+     0.509
+    ]
+   ]
+  },
+  "D over A|qwen3_8b|prefill|1|analytic": {
+   "speed": [
+    1.9308314329388896,
+    [
+     1.0,
+     0.99975,
+     0.9815
+    ]
+   ],
+   "energy": [
+    0.7014126898686851,
+    [
+     0.99775,
+     0.95575,
+     0.81125
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0591366560844655,
+    [
+     0.7685,
+     0.663,
+     0.594
+    ]
+   ]
+  },
+  "D + bus over A|qwen3_8b|prefill|1|analytic": {
+   "speed": [
+    1.925120497380011,
+    [
+     1.0,
+     1.0,
+     0.98325
+    ]
+   ],
+   "energy": [
+    0.70278062472969,
+    [
+     0.998,
+     0.9545,
+     0.8075
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0599768573084627,
+    [
+     0.76025,
+     0.65475,
+     0.589
+    ]
+   ]
+  },
+  "D + bus over D|qwen3_8b|prefill|1|analytic": {
+   "speed": [
+    0.997042240217632,
+    [
+     0.5305,
+     0.51175,
+     0.5045
+    ]
+   ],
+   "energy": [
+    1.001950256789995,
+    [
+     0.53025,
+     0.5175,
+     0.51625
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0003243577912764,
+    [
+     0.514,
+     0.5135,
+     0.50925
+    ]
+   ]
+  },
+  "D + bus, 1 MiB shared over D|qwen3_8b|prefill|1|analytic": {
+   "speed": [
+    1.0000336379292014,
+    [
+     0.493,
+     0.49725,
+     0.498
+    ]
+   ],
+   "energy": [
+    1.0014277891990149,
+    [
+     0.51925,
+     0.51575,
+     0.51575
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0014462672466566,
+    [
+     0.51825,
+     0.51375,
+     0.5115
+    ]
+   ]
+  },
+  "D over A|muse_glimmer_30b|decode|1|accelforge": {
+   "speed": [
+    1.4238274935788053,
+    [
+     0.9385,
+     0.88925,
+     0.81725
+    ]
+   ],
+   "energy": [
+    0.779730306081992,
+    [
+     0.93375,
+     0.855,
+     0.734
+    ]
+   ],
+   "energy_same_traffic": [
+    0.9147275781686938,
+    [
+     0.85075,
+     0.711,
+     0.605
+    ]
+   ]
+  },
+  "D + bus over A|muse_glimmer_30b|decode|1|accelforge": {
+   "speed": [
+    1.8180096800248549,
+    [
+     1.0,
+     0.9975,
+     0.95875
+    ]
+   ],
+   "energy": [
+    0.7180686723259558,
+    [
+     0.996,
+     0.946,
+     0.80725
+    ]
+   ],
+   "energy_same_traffic": [
+    0.9294339523260685,
+    [
+     0.80375,
+     0.66175,
+     0.5765
+    ]
+   ]
+  },
+  "D + bus over D|muse_glimmer_30b|decode|1|accelforge": {
+   "speed": [
+    1.276846871003501,
+    [
+     0.876,
+     0.826,
+     0.73625
+    ]
+   ],
+   "energy": [
+    0.9209192803267131,
+    [
+     0.6875,
+     0.623,
+     0.56725
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0126617466663,
+    [
+     0.6125,
+     0.56275,
+     0.53475
+    ]
+   ]
+  },
+  "D over A|muse_glimmer_30b|decode|1|analytic": {
+   "speed": [
+    1.3167530193500785,
+    [
+     0.88375,
+     0.84325,
+     0.775
+    ]
+   ],
+   "energy": [
+    0.8001721611429401,
+    [
+     0.93575,
+     0.845,
+     0.728
+    ]
+   ],
+   "energy_same_traffic": [
+    0.9043409663668465,
+    [
+     0.8885,
+     0.742,
+     0.62525
+    ]
+   ]
+  },
+  "D + bus over A|muse_glimmer_30b|decode|1|analytic": {
+   "speed": [
+    1.8952219444120078,
+    [
+     1.0,
+     0.9955,
+     0.9535
+    ]
+   ],
+   "energy": [
+    0.7088965458602875,
+    [
+     0.99425,
+     0.93875,
+     0.805
+    ]
+   ],
+   "energy_same_traffic": [
+    0.923723949235398,
+    [
+     0.81175,
+     0.667,
+     0.5825
+    ]
+   ]
+  },
+  "D + bus over D|muse_glimmer_30b|decode|1|analytic": {
+   "speed": [
+    1.4393146752360966,
+    [
+     0.90925,
+     0.8665,
+     0.77575
+    ]
+   ],
+   "energy": [
+    0.8859300289174302,
+    [
+     0.7015,
+     0.631,
+     0.56975
+    ]
+   ],
+   "energy_same_traffic": [
+    1.017680213711658,
+    [
+     0.68075,
+     0.60125,
+     0.5545
+    ]
+   ]
+  },
+  "D + bus, 1 MiB shared over D|muse_glimmer_30b|decode|1|analytic": {
+   "speed": [
+    1.442823121646261,
+    [
+     0.90625,
+     0.87,
+     0.7775
+    ]
+   ],
+   "energy": [
+    0.8857483050196238,
+    [
+     0.713,
+     0.634,
+     0.576
+    ]
+   ],
+   "energy_same_traffic": [
+    1.018340598231709,
+    [
+     0.687,
+     0.60225,
+     0.5575
+    ]
+   ]
+  },
+  "D over A|muse_glimmer_30b|decode|16|accelforge": {
+   "speed": [
+    1.5714394191006291,
+    [
+     0.9995,
+     0.9915,
+     0.91725
+    ]
+   ],
+   "energy": [
+    0.8488078822166507,
+    [
+     0.89875,
+     0.773,
+     0.647
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0665206016583269,
+    [
+     0.81025,
+     0.691,
+     0.60375
+    ]
+   ]
+  },
+  "D + bus over A|muse_glimmer_30b|decode|16|accelforge": {
+   "speed": [
+    1.5744563278414632,
+    [
+     1.0,
+     0.9925,
+     0.92075
+    ]
+   ],
+   "energy": [
+    0.8490023366069105,
+    [
+     0.9125,
+     0.7835,
+     0.6535
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0680766598799478,
+    [
+     0.81025,
+     0.6785,
+     0.59875
+    ]
+   ]
+  },
+  "D + bus over D|muse_glimmer_30b|decode|16|accelforge": {
+   "speed": [
+    1.0019198377641314,
+    [
+     0.5375,
+     0.516,
+     0.5085
+    ]
+   ],
+   "energy": [
+    1.000229091169314,
+    [
+     0.501,
+     0.50475,
+     0.506
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0010916517114503,
+    [
+     0.5135,
+     0.51175,
+     0.509
+    ]
+   ]
+  },
+  "D + bus, 1 MiB shared over D|muse_glimmer_30b|decode|16|accelforge": {
+   "speed": [
+    1.0029170175020865,
+    [
+     0.5395,
+     0.517,
+     0.506
+    ]
+   ],
+   "energy": [
+    1.0003901170628327,
+    [
+     0.5005,
+     0.504,
+     0.50375
+    ]
+   ],
+   "energy_same_traffic": [
+    1.001700220220972,
+    [
+     0.5155,
+     0.5105,
+     0.50875
+    ]
+   ]
+  },
+  "D, 256 KiB over A, 256 KiB|muse_glimmer_30b|decode|16|accelforge": {
+   "speed": [
+    1.5596644916652262,
+    [
+     0.9995,
+     0.9915,
+     0.91375
+    ]
+   ],
+   "energy": [
+    0.8489679625384429,
+    [
+     0.89775,
+     0.771,
+     0.6475
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0617208024261222,
+    [
+     0.7945,
+     0.68075,
+     0.59725
+    ]
+   ]
+  },
+  "D over A|muse_glimmer_30b|decode|16|analytic": {
+   "speed": [
+    1.9553119588799162,
+    [
+     1.0,
+     0.99975,
+     0.98225
+    ]
+   ],
+   "energy": [
+    0.7279859970405529,
+    [
+     0.99725,
+     0.9465,
+     0.79775
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0560033230832138,
+    [
+     0.76325,
+     0.65825,
+     0.59025
+    ]
+   ]
+  },
+  "D + bus over A|muse_glimmer_30b|decode|16|analytic": {
+   "speed": [
+    1.9507641077275146,
+    [
+     1.0,
+     1.0,
+     0.984
+    ]
+   ],
+   "energy": [
+    0.7292451044237952,
+    [
+     0.998,
+     0.94325,
+     0.7895
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0570634302384516,
+    [
+     0.7645,
+     0.649,
+     0.585
+    ]
+   ]
+  },
+  "D + bus over D|muse_glimmer_30b|decode|16|analytic": {
+   "speed": [
+    0.9976741045684564,
+    [
+     0.524,
+     0.5115,
+     0.50375
+    ]
+   ],
+   "energy": [
+    1.0017295763769647,
+    [
+     0.52975,
+     0.52175,
+     0.51125
+    ]
+   ],
+   "energy_same_traffic": [
+    1.000629296313991,
+    [
+     0.51525,
+     0.51325,
+     0.509
+    ]
+   ]
+  },
+  "D + bus, 1 MiB shared over D|muse_glimmer_30b|decode|16|analytic": {
+   "speed": [
+    0.9999990999032884,
+    [
+     0.503,
+     0.50375,
+     0.502
+    ]
+   ],
+   "energy": [
+    1.0015518266531247,
+    [
+     0.52075,
+     0.51825,
+     0.514
+    ]
+   ],
+   "energy_same_traffic": [
+    1.001551401454988,
+    [
+     0.51925,
+     0.512,
+     0.5105
+    ]
+   ]
+  },
+  "D, 256 KiB over A, 256 KiB|muse_glimmer_30b|decode|16|analytic": {
+   "speed": [
+    1.9553119588799162,
+    [
+     1.0,
+     0.99975,
+     0.98225
+    ]
+   ],
+   "energy": [
+    0.7258258368303213,
+    [
+     0.9975,
+     0.94775,
+     0.80075
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0511591127040172,
+    [
+     0.75075,
+     0.64625,
+     0.5825
+    ]
+   ]
+  },
+  "D over A|muse_glimmer_30b|decode|64|accelforge": {
+   "speed": [
+    1.639379375695739,
+    [
+     0.99975,
+     0.994,
+     0.932
+    ]
+   ],
+   "energy": [
+    0.8273692254618624,
+    [
+     0.90475,
+     0.78375,
+     0.65475
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0858114677822994,
+    [
+     0.8655,
+     0.73825,
+     0.6305
+    ]
+   ]
+  },
+  "D + bus over A|muse_glimmer_30b|decode|64|accelforge": {
+   "speed": [
+    1.6385052425417426,
+    [
+     1.0,
+     0.995,
+     0.93475
+    ]
+   ],
+   "energy": [
+    0.8283178598282224,
+    [
+     0.91925,
+     0.79025,
+     0.66275
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0872191302898797,
+    [
+     0.86975,
+     0.72575,
+     0.62375
+    ]
+   ]
+  },
+  "D + bus over D|muse_glimmer_30b|decode|64|accelforge": {
+   "speed": [
+    0.9994667901969759,
+    [
+     0.4765,
+     0.4885,
+     0.495
+    ]
+   ],
+   "energy": [
+    1.0011465671397561,
+    [
+     0.503,
+     0.5065,
+     0.50625
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0008856997722388,
+    [
+     0.5105,
+     0.5095,
+     0.5075
+    ]
+   ]
+  },
+  "D over A|muse_glimmer_30b|decode|64|analytic": {
+   "speed": [
+    1.9589715005423871,
+    [
+     1.0,
+     0.99975,
+     0.9835
+    ]
+   ],
+   "energy": [
+    0.7023638667805281,
+    [
+     0.99875,
+     0.958,
+     0.813
+    ]
+   ],
+   "energy_same_traffic": [
+    1.059851598142079,
+    [
+     0.76925,
+     0.6675,
+     0.59425
+    ]
+   ]
+  },
+  "D + bus over A|muse_glimmer_30b|decode|64|analytic": {
+   "speed": [
+    1.9548542037513559,
+    [
+     1.0,
+     1.0,
+     0.984
+    ]
+   ],
+   "energy": [
+    0.7034771684579251,
+    [
+     0.9985,
+     0.95525,
+     0.80975
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0608436145072477,
+    [
+     0.7685,
+     0.6575,
+     0.58975
+    ]
+   ]
+  },
+  "D + bus over D|muse_glimmer_30b|decode|64|analytic": {
+   "speed": [
+    0.9978982354822972,
+    [
+     0.5225,
+     0.5105,
+     0.5035
+    ]
+   ],
+   "energy": [
+    1.0015850782337365,
+    [
+     0.53,
+     0.51925,
+     0.514
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0004666871047025,
+    [
+     0.51375,
+     0.5155,
+     0.508
+    ]
+   ]
+  },
+  "D + bus, 1 MiB shared over D|muse_glimmer_30b|decode|64|analytic": {
+   "speed": [
+    0.999989737272968,
+    [
+     0.504,
+     0.50425,
+     0.50175
+    ]
+   ],
+   "energy": [
+    1.0018335402452005,
+    [
+     0.5245,
+     0.517,
+     0.5175
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0018280832481825,
+    [
+     0.51875,
+     0.51525,
+     0.5125
+    ]
+   ]
+  },
+  "D over A|muse_glimmer_30b|prefill|1|accelforge": {
+   "speed": [
+    1.8510498928421077,
+    [
+     1.0,
+     0.99875,
+     0.9715
+    ]
+   ],
+   "energy": [
+    0.7361267121037767,
+    [
+     0.986,
+     0.909,
+     0.76375
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0693235527177718,
+    [
+     0.807,
+     0.6955,
+     0.613
+    ]
+   ]
+  },
+  "D + bus over A|muse_glimmer_30b|prefill|1|accelforge": {
+   "speed": [
+    1.8511805961836645,
+    [
+     1.0,
+     0.999,
+     0.969
+    ]
+   ],
+   "energy": [
+    0.7364721461024093,
+    [
+     0.986,
+     0.91075,
+     0.76025
+    ]
+   ],
+   "energy_same_traffic": [
+    1.070469380394502,
+    [
+     0.81375,
+     0.68675,
+     0.6045
+    ]
+   ]
+  },
+  "D + bus over D|muse_glimmer_30b|prefill|1|accelforge": {
+   "speed": [
+    1.0000706103828223,
+    [
+     0.4915,
+     0.49275,
+     0.49775
+    ]
+   ],
+   "energy": [
+    1.0004692588829516,
+    [
+     0.52125,
+     0.5135,
+     0.51075
+    ]
+   ],
+   "energy_same_traffic": [
+    1.00050689780218,
+    [
+     0.51325,
+     0.5115,
+     0.51025
+    ]
+   ]
+  },
+  "D over A|muse_glimmer_30b|prefill|1|analytic": {
+   "speed": [
+    1.9733630001449902,
+    [
+     1.0,
+     0.99975,
+     0.98425
+    ]
+   ],
+   "energy": [
+    0.6852017639748624,
+    [
+     0.9985,
+     0.96325,
+     0.82575
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0623730799841513,
+    [
+     0.772,
+     0.674,
+     0.6
+    ]
+   ]
+  },
+  "D + bus over A|muse_glimmer_30b|prefill|1|analytic": {
+   "speed": [
+    1.9701494875425447,
+    [
+     1.0,
+     1.0,
+     0.985
+    ]
+   ],
+   "energy": [
+    0.6861474397204503,
+    [
+     0.99825,
+     0.96225,
+     0.82175
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0634272853537636,
+    [
+     0.779,
+     0.66275,
+     0.5935
+    ]
+   ]
+  },
+  "D + bus over D|muse_glimmer_30b|prefill|1|analytic": {
+   "speed": [
+    0.9983715552575935,
+    [
+     0.5165,
+     0.50925,
+     0.50275
+    ]
+   ],
+   "energy": [
+    1.001380142018465,
+    [
+     0.52225,
+     0.5155,
+     0.5115
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0004573055716164,
+    [
+     0.51275,
+     0.5125,
+     0.51225
+    ]
+   ]
+  },
+  "D + bus, 1 MiB shared over D|muse_glimmer_30b|prefill|1|analytic": {
+   "speed": [
+    1.0000223963986838,
+    [
+     0.49625,
+     0.49675,
+     0.49925
+    ]
+   ],
+   "energy": [
+    1.0015073695324483,
+    [
+     0.5195,
+     0.51875,
+     0.5125
+    ]
+   ],
+   "energy_same_traffic": [
+    1.0015200688124481,
+    [
+     0.5265,
+     0.51225,
+     0.51
+    ]
+   ]
+  }
+ }
+}

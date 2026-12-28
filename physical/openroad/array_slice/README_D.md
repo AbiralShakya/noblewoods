@@ -12,7 +12,10 @@ For split D: 64 rows, 16 weight rows loaded a clock, two sum accesses a column p
 
 `WIDER=60` and `WIDER=130` make the block wider and lower at the same area; at 130 the macros stand two across.
 
+`MARGIN=20` repairs output loads and slews to 20% under the libraries' limits, after placement and twice more on global-routing parasitics after the clock tree, with the typical library beside slow and fast, and holds with `HOLD_MARGIN` ns to spare, 0.005 by default. Without it the routed slices break those limits at hundreds of pins. A margin of 30 ps on hold put in 23,225 hold buffers, so we stopped that run. The second run of A and D takes `MARGIN=30` and the default hold margin, fixed before either result was known.
+
 ```bash
+X=0 THREADS=14 PLAN=facing WIDER=130 MARGIN=20 bash run_d.sh W flat8r 64 8 16 2 6.2 0.60   # the repaired slice, detailed routing included; then sta.tcl, sim.sh and collect.py as in README.md
 X=0 THREADS=5 GRT_ONLY=1 PLAN=facing WIDER=60 bash run_d.sh W facing8 64 8 16 2 6.2 0.60
 python3 -I overflow.py W/out/facing8/flow_both.log W/out/facing8/congestion.rpt        # tracks used and over by layer, and where
 PLAN=facing bash run_d.sh W facing8 64 8 16 2 6.2 0.60 route                           # detailed routing from the placed block

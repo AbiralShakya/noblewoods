@@ -1,0 +1,1415 @@
+{
+ "label": "simulation",
+ "fits_at": {
+  "[{\"arrays\": 13, \"columns\": 32, \"load\": 32, \"local\": 3.5, \"ports\": 832, \"rows\": 128, \"shared\": 2, \"vector\": 20}, 2]": [
+   "1",
+   "3",
+   "10"
+  ],
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 16, \"local\": 4.0, \"ports\": 1024, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 3]": [
+   "3",
+   "10"
+  ],
+  "[{\"arrays\": 16, \"columns\": 32, \"load\": 32, \"local\": 4.0, \"ports\": 1024, \"rows\": 128, \"shared\": 2, \"vector\": 24}, 4]": [
+   "10"
+  ],
+  "[{\"arrays\": 13, \"columns\": 64, \"load\": 8, \"local\": 6.5, \"ports\": 1664, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 1.5]": [
+   "1",
+   "3",
+   "10"
+  ],
+  "[{\"arrays\": 18, \"columns\": 64, \"load\": 8, \"local\": 9.0, \"ports\": 2304, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 2]": [
+   "3",
+   "10"
+  ],
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 16, \"local\": 8.0, \"ports\": 2048, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 4]": [
+   "10"
+  ],
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 4.0, \"ports\": 1024, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 1.5]": [
+   "1",
+   "3",
+   "10"
+  ],
+  "[{\"arrays\": 19, \"columns\": 64, \"load\": 16, \"local\": 5.0, \"ports\": 1216, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 4]": [
+   "10"
+  ],
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 4.0, \"ports\": 1024, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 1.5]": [
+   "1",
+   "3",
+   "10"
+  ],
+  "[{\"arrays\": 20, \"columns\": 64, \"load\": 8, \"local\": 5.0, \"ports\": 1280, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 1.5]": [
+   "3",
+   "10"
+  ],
+  "[{\"arrays\": 22, \"columns\": 64, \"load\": 8, \"local\": 5.5, \"ports\": 1408, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 3]": [
+   "10"
+  ],
+  "[{\"arrays\": 11, \"columns\": 32, \"load\": 32, \"local\": 3.0, \"ports\": 704, \"rows\": 128, \"shared\": 2, \"vector\": 28}, 2]": [
+   "1",
+   "3",
+   "10"
+  ],
+  "[{\"arrays\": 11, \"columns\": 64, \"load\": 32, \"local\": 5.5, \"ports\": 1408, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 4]": [
+   "3",
+   "10"
+  ],
+  "[{\"arrays\": 12, \"columns\": 32, \"load\": 32, \"local\": 3.0, \"ports\": 768, \"rows\": 128, \"shared\": 2, \"vector\": 24}, 2]": [
+   "1",
+   "3",
+   "10"
+  ],
+  "[{\"arrays\": 11, \"columns\": 64, \"load\": 32, \"local\": 3.0, \"ports\": 704, \"rows\": 64, \"shared\": 2, \"vector\": 28}, 4]": [
+   "3",
+   "10"
+  ],
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 8, \"ports\": 2048, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 1.5]": [
+   "3",
+   "10"
+  ],
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 8, \"ports\": 2048, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 3]": [
+   "3",
+   "10"
+  ],
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 8, \"ports\": 2048, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 4]": [
+   "3",
+   "10"
+  ],
+  "[{\"arrays\": 8, \"columns\": 64, \"load\": 16, \"local\": 4, \"ports\": 1024, \"rows\": 128, \"shared\": 2, \"vector\": 20}, 1.5]": [
+   "1",
+   "3",
+   "10"
+  ],
+  "[{\"arrays\": 8, \"columns\": 64, \"load\": 16, \"local\": 4, \"ports\": 1024, \"rows\": 128, \"shared\": 2, \"vector\": 20}, 3]": [
+   "3",
+   "10"
+  ],
+  "[{\"arrays\": 8, \"columns\": 64, \"load\": 16, \"local\": 4, \"ports\": 1024, \"rows\": 128, \"shared\": 2, \"vector\": 20}, 4]": [
+   "3",
+   "10"
+  ],
+  "[{\"arrays\": 11, \"columns\": 32, \"load\": 32, \"local\": 3, \"ports\": 704, \"rows\": 128, \"shared\": 2, \"vector\": 32}, 1.5]": [
+   "1",
+   "3",
+   "10"
+  ],
+  "[{\"arrays\": 11, \"columns\": 32, \"load\": 32, \"local\": 3, \"ports\": 704, \"rows\": 128, \"shared\": 2, \"vector\": 32}, 3]": [
+   "3",
+   "10"
+  ],
+  "[{\"arrays\": 11, \"columns\": 32, \"load\": 32, \"local\": 3, \"ports\": 704, \"rows\": 128, \"shared\": 2, \"vector\": 32}, 4]": [
+   "3",
+   "10"
+  ],
+  "[{\"arrays\": 19, \"columns\": 64, \"load\": 8, \"local\": 5, \"ports\": 1216, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 1.5]": [
+   "3",
+   "10"
+  ],
+  "[{\"arrays\": 19, \"columns\": 64, \"load\": 8, \"local\": 5, \"ports\": 1216, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 3]": [
+   "3",
+   "10"
+  ],
+  "[{\"arrays\": 19, \"columns\": 64, \"load\": 8, \"local\": 5, \"ports\": 1216, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 4]": [
+   "3",
+   "10"
+  ]
+ },
+ "points": {
+  "[{\"arrays\": 13, \"columns\": 32, \"load\": 32, \"local\": 3.5, \"ports\": 832, \"rows\": 128, \"shared\": 2, \"vector\": 20}, 2]|grouped|experts|decode|16|4096|analytic": {
+   "ms": 23.42496973509433
+  },
+  "[{\"arrays\": 13, \"columns\": 32, \"load\": 32, \"local\": 3.5, \"ports\": 832, \"rows\": 128, \"shared\": 2, \"vector\": 20}, 2]|grouped|experts|decode|16|4096|accelforge": {
+   "ms": 26.653459846470852
+  },
+  "[{\"arrays\": 13, \"columns\": 32, \"load\": 32, \"local\": 3.5, \"ports\": 832, \"rows\": 128, \"shared\": 2, \"vector\": 20}, 2]|grouped|experts|decode|16|32768|analytic": {
+   "ms": 75.78042614469453
+  },
+  "[{\"arrays\": 13, \"columns\": 32, \"load\": 32, \"local\": 3.5, \"ports\": 832, \"rows\": 128, \"shared\": 2, \"vector\": 20}, 2]|grouped|experts|decode|16|32768|accelforge": {
+   "ms": 100.88623888647211
+  },
+  "[{\"arrays\": 13, \"columns\": 32, \"load\": 32, \"local\": 3.5, \"ports\": 832, \"rows\": 128, \"shared\": 2, \"vector\": 20}, 2]|latent|experts|decode|16|4096|analytic": {
+   "ms": 38.6309593944366
+  },
+  "[{\"arrays\": 13, \"columns\": 32, \"load\": 32, \"local\": 3.5, \"ports\": 832, \"rows\": 128, \"shared\": 2, \"vector\": 20}, 2]|latent|experts|decode|16|4096|accelforge": {
+   "ms": 39.097252441720585
+  },
+  "[{\"arrays\": 13, \"columns\": 32, \"load\": 32, \"local\": 3.5, \"ports\": 832, \"rows\": 128, \"shared\": 2, \"vector\": 20}, 2]|latent|experts|decode|16|32768|analytic": {
+   "ms": 197.3732314968368
+  },
+  "[{\"arrays\": 13, \"columns\": 32, \"load\": 32, \"local\": 3.5, \"ports\": 832, \"rows\": 128, \"shared\": 2, \"vector\": 20}, 2]|latent|experts|decode|16|32768|accelforge": {
+   "ms": 197.8395245441203
+  },
+  "[{\"arrays\": 13, \"columns\": 32, \"load\": 32, \"local\": 3.5, \"ports\": 832, \"rows\": 128, \"shared\": 2, \"vector\": 20}, 2]|hybrid|experts|decode|16|4096|analytic": {
+   "ms": 20.324870000335146
+  },
+  "[{\"arrays\": 13, \"columns\": 32, \"load\": 32, \"local\": 3.5, \"ports\": 832, \"rows\": 128, \"shared\": 2, \"vector\": 20}, 2]|hybrid|experts|decode|16|4096|accelforge": {
+   "ms": 20.757243416590477
+  },
+  "[{\"arrays\": 13, \"columns\": 32, \"load\": 32, \"local\": 3.5, \"ports\": 832, \"rows\": 128, \"shared\": 2, \"vector\": 20}, 2]|hybrid|experts|decode|16|32768|analytic": {
+   "ms": 20.66816568109104
+  },
+  "[{\"arrays\": 13, \"columns\": 32, \"load\": 32, \"local\": 3.5, \"ports\": 832, \"rows\": 128, \"shared\": 2, \"vector\": 20}, 2]|hybrid|experts|decode|16|32768|accelforge": {
+   "ms": 21.264263848426534
+  },
+  "[{\"arrays\": 13, \"columns\": 32, \"load\": 32, \"local\": 3.5, \"ports\": 832, \"rows\": 128, \"shared\": 2, \"vector\": 20}, 2]|recurrent|experts|decode|16|4096|analytic": {
+   "ms": 19.22759456600318
+  },
+  "[{\"arrays\": 13, \"columns\": 32, \"load\": 32, \"local\": 3.5, \"ports\": 832, \"rows\": 128, \"shared\": 2, \"vector\": 20}, 2]|recurrent|experts|decode|16|4096|accelforge": {
+   "ms": 19.588289288980413
+  },
+  "[{\"arrays\": 13, \"columns\": 32, \"load\": 32, \"local\": 3.5, \"ports\": 832, \"rows\": 128, \"shared\": 2, \"vector\": 20}, 2]|recurrent|experts|decode|16|32768|analytic": {
+   "ms": 19.22759456600318
+  },
+  "[{\"arrays\": 13, \"columns\": 32, \"load\": 32, \"local\": 3.5, \"ports\": 832, \"rows\": 128, \"shared\": 2, \"vector\": 20}, 2]|recurrent|experts|decode|16|32768|accelforge": {
+   "ms": 19.588289288980413
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 16, \"local\": 4.0, \"ports\": 1024, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 3]|grouped|experts|decode|16|4096|analytic": {
+   "ms": 20.21341607765864
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 16, \"local\": 4.0, \"ports\": 1024, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 3]|grouped|experts|decode|16|4096|accelforge": {
+   "ms": 21.548468507058715
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 16, \"local\": 4.0, \"ports\": 1024, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 3]|grouped|experts|decode|16|32768|analytic": {
+   "ms": 69.79975808670861
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 16, \"local\": 4.0, \"ports\": 1024, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 3]|grouped|experts|decode|16|32768|accelforge": {
+   "ms": 90.67843687308545
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 16, \"local\": 4.0, \"ports\": 1024, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 3]|latent|experts|decode|16|4096|analytic": {
+   "ms": 31.283266473264604
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 16, \"local\": 4.0, \"ports\": 1024, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 3]|latent|experts|decode|16|4096|accelforge": {
+   "ms": 31.362729590248794
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 16, \"local\": 4.0, \"ports\": 1024, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 3]|latent|experts|decode|16|32768|analytic": {
+   "ms": 153.28629648926415
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 16, \"local\": 4.0, \"ports\": 1024, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 3]|latent|experts|decode|16|32768|accelforge": {
+   "ms": 153.36575960624904
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 16, \"local\": 4.0, \"ports\": 1024, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 3]|hybrid|experts|decode|16|4096|analytic": {
+   "ms": 17.608163364337305
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 16, \"local\": 4.0, \"ports\": 1024, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 3]|hybrid|experts|decode|16|4096|accelforge": {
+   "ms": 17.594366362292448
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 16, \"local\": 4.0, \"ports\": 1024, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 3]|hybrid|experts|decode|16|32768|analytic": {
+   "ms": 17.846163726273932
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 16, \"local\": 4.0, \"ports\": 1024, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 3]|hybrid|experts|decode|16|32768|accelforge": {
+   "ms": 17.830544794292422
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 16, \"local\": 4.0, \"ports\": 1024, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 3]|recurrent|experts|decode|16|4096|analytic": {
+   "ms": 16.6961888943853
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 16, \"local\": 4.0, \"ports\": 1024, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 3]|recurrent|experts|decode|16|4096|accelforge": {
+   "ms": 16.674432629809484
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 16, \"local\": 4.0, \"ports\": 1024, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 3]|recurrent|experts|decode|16|32768|analytic": {
+   "ms": 16.6961888943853
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 16, \"local\": 4.0, \"ports\": 1024, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 3]|recurrent|experts|decode|16|32768|accelforge": {
+   "ms": 16.674432629809484
+  },
+  "[{\"arrays\": 16, \"columns\": 32, \"load\": 32, \"local\": 4.0, \"ports\": 1024, \"rows\": 128, \"shared\": 2, \"vector\": 24}, 4]|grouped|experts|decode|16|4096|analytic": {
+   "ms": 21.842509236543016
+  },
+  "[{\"arrays\": 16, \"columns\": 32, \"load\": 32, \"local\": 4.0, \"ports\": 1024, \"rows\": 128, \"shared\": 2, \"vector\": 24}, 4]|grouped|experts|decode|16|4096|accelforge": {
+   "ms": 25.357126984102965
+  },
+  "[{\"arrays\": 16, \"columns\": 32, \"load\": 32, \"local\": 4.0, \"ports\": 1024, \"rows\": 128, \"shared\": 2, \"vector\": 24}, 4]|grouped|experts|decode|16|32768|analytic": {
+   "ms": 87.70194311006888
+  },
+  "[{\"arrays\": 16, \"columns\": 32, \"load\": 32, \"local\": 4.0, \"ports\": 1024, \"rows\": 128, \"shared\": 2, \"vector\": 24}, 4]|grouped|experts|decode|16|32768|accelforge": {
+   "ms": 115.3573842926947
+  },
+  "[{\"arrays\": 16, \"columns\": 32, \"load\": 32, \"local\": 4.0, \"ports\": 1024, \"rows\": 128, \"shared\": 2, \"vector\": 24}, 4]|latent|experts|decode|16|4096|analytic": {
+   "ms": 34.816296260428615
+  },
+  "[{\"arrays\": 16, \"columns\": 32, \"load\": 32, \"local\": 4.0, \"ports\": 1024, \"rows\": 128, \"shared\": 2, \"vector\": 24}, 4]|latent|experts|decode|16|4096|accelforge": {
+   "ms": 34.8363799663232
+  },
+  "[{\"arrays\": 16, \"columns\": 32, \"load\": 32, \"local\": 4.0, \"ports\": 1024, \"rows\": 128, \"shared\": 2, \"vector\": 24}, 4]|latent|experts|decode|16|32768|analytic": {
+   "ms": 191.2944467819256
+  },
+  "[{\"arrays\": 16, \"columns\": 32, \"load\": 32, \"local\": 4.0, \"ports\": 1024, \"rows\": 128, \"shared\": 2, \"vector\": 24}, 4]|latent|experts|decode|16|32768|accelforge": {
+   "ms": 191.31595863869435
+  },
+  "[{\"arrays\": 16, \"columns\": 32, \"load\": 32, \"local\": 4.0, \"ports\": 1024, \"rows\": 128, \"shared\": 2, \"vector\": 24}, 4]|hybrid|experts|decode|16|4096|analytic": {
+   "ms": 16.510208151684306
+  },
+  "[{\"arrays\": 16, \"columns\": 32, \"load\": 32, \"local\": 4.0, \"ports\": 1024, \"rows\": 128, \"shared\": 2, \"vector\": 24}, 4]|hybrid|experts|decode|16|4096|accelforge": {
+   "ms": 16.509642057136958
+  },
+  "[{\"arrays\": 16, \"columns\": 32, \"load\": 32, \"local\": 4.0, \"ports\": 1024, \"rows\": 128, \"shared\": 2, \"vector\": 24}, 4]|hybrid|experts|decode|16|32768|analytic": {
+   "ms": 16.746386583684302
+  },
+  "[{\"arrays\": 16, \"columns\": 32, \"load\": 32, \"local\": 4.0, \"ports\": 1024, \"rows\": 128, \"shared\": 2, \"vector\": 24}, 4]|hybrid|experts|decode|16|32768|accelforge": {
+   "ms": 16.745820489136946
+  },
+  "[{\"arrays\": 16, \"columns\": 32, \"load\": 32, \"local\": 4.0, \"ports\": 1024, \"rows\": 128, \"shared\": 2, \"vector\": 24}, 4]|recurrent|experts|decode|16|4096|analytic": {
+   "ms": 15.618235445083762
+  },
+  "[{\"arrays\": 16, \"columns\": 32, \"load\": 32, \"local\": 4.0, \"ports\": 1024, \"rows\": 128, \"shared\": 2, \"vector\": 24}, 4]|recurrent|experts|decode|16|4096|accelforge": {
+   "ms": 15.617644598667315
+  },
+  "[{\"arrays\": 16, \"columns\": 32, \"load\": 32, \"local\": 4.0, \"ports\": 1024, \"rows\": 128, \"shared\": 2, \"vector\": 24}, 4]|recurrent|experts|decode|16|32768|analytic": {
+   "ms": 15.618235445083762
+  },
+  "[{\"arrays\": 16, \"columns\": 32, \"load\": 32, \"local\": 4.0, \"ports\": 1024, \"rows\": 128, \"shared\": 2, \"vector\": 24}, 4]|recurrent|experts|decode|16|32768|accelforge": {
+   "ms": 15.617644598667315
+  },
+  "[{\"arrays\": 13, \"columns\": 64, \"load\": 8, \"local\": 6.5, \"ports\": 1664, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 1.5]|grouped|experts|decode|16|4096|analytic": {
+   "ms": 28.75160036734695
+  },
+  "[{\"arrays\": 13, \"columns\": 64, \"load\": 8, \"local\": 6.5, \"ports\": 1664, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 1.5]|grouped|experts|decode|16|4096|accelforge": {
+   "ms": 30.92801304800809
+  },
+  "[{\"arrays\": 13, \"columns\": 64, \"load\": 8, \"local\": 6.5, \"ports\": 1664, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 1.5]|grouped|experts|decode|16|32768|analytic": {
+   "ms": 79.51911831934707
+  },
+  "[{\"arrays\": 13, \"columns\": 64, \"load\": 8, \"local\": 6.5, \"ports\": 1664, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 1.5]|grouped|experts|decode|16|32768|accelforge": {
+   "ms": 97.78165078160897
+  },
+  "[{\"arrays\": 13, \"columns\": 64, \"load\": 8, \"local\": 6.5, \"ports\": 1664, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 1.5]|latent|experts|decode|16|4096|analytic": {
+   "ms": 42.60384543141473
+  },
+  "[{\"arrays\": 13, \"columns\": 64, \"load\": 8, \"local\": 6.5, \"ports\": 1664, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 1.5]|latent|experts|decode|16|4096|accelforge": {
+   "ms": 42.69963904094329
+  },
+  "[{\"arrays\": 13, \"columns\": 64, \"load\": 8, \"local\": 6.5, \"ports\": 1664, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 1.5]|latent|experts|decode|16|32768|analytic": {
+   "ms": 191.0323500074159
+  },
+  "[{\"arrays\": 13, \"columns\": 64, \"load\": 8, \"local\": 6.5, \"ports\": 1664, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 1.5]|latent|experts|decode|16|32768|accelforge": {
+   "ms": 191.12814361694393
+  },
+  "[{\"arrays\": 13, \"columns\": 64, \"load\": 8, \"local\": 6.5, \"ports\": 1664, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 1.5]|hybrid|experts|decode|16|4096|analytic": {
+   "ms": 24.992033342488128
+  },
+  "[{\"arrays\": 13, \"columns\": 64, \"load\": 8, \"local\": 6.5, \"ports\": 1664, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 1.5]|hybrid|experts|decode|16|4096|accelforge": {
+   "ms": 25.07166498041619
+  },
+  "[{\"arrays\": 13, \"columns\": 64, \"load\": 8, \"local\": 6.5, \"ports\": 1664, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 1.5]|hybrid|experts|decode|16|32768|analytic": {
+   "ms": 25.544401675288114
+  },
+  "[{\"arrays\": 13, \"columns\": 64, \"load\": 8, \"local\": 6.5, \"ports\": 1664, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 1.5]|hybrid|experts|decode|16|32768|accelforge": {
+   "ms": 25.9556471116162
+  },
+  "[{\"arrays\": 13, \"columns\": 64, \"load\": 8, \"local\": 6.5, \"ports\": 1664, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 1.5]|recurrent|experts|decode|16|4096|analytic": {
+   "ms": 24.24065430346639
+  },
+  "[{\"arrays\": 13, \"columns\": 64, \"load\": 8, \"local\": 6.5, \"ports\": 1664, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 1.5]|recurrent|experts|decode|16|4096|accelforge": {
+   "ms": 24.2474104947748
+  },
+  "[{\"arrays\": 13, \"columns\": 64, \"load\": 8, \"local\": 6.5, \"ports\": 1664, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 1.5]|recurrent|experts|decode|16|32768|analytic": {
+   "ms": 24.24065430346639
+  },
+  "[{\"arrays\": 13, \"columns\": 64, \"load\": 8, \"local\": 6.5, \"ports\": 1664, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 1.5]|recurrent|experts|decode|16|32768|accelforge": {
+   "ms": 24.2474104947748
+  },
+  "[{\"arrays\": 18, \"columns\": 64, \"load\": 8, \"local\": 9.0, \"ports\": 2304, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 2]|grouped|experts|decode|16|4096|analytic": {
+   "ms": 23.73776752517605
+  },
+  "[{\"arrays\": 18, \"columns\": 64, \"load\": 8, \"local\": 9.0, \"ports\": 2304, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 2]|grouped|experts|decode|16|4096|accelforge": {
+   "ms": 24.74695390142679
+  },
+  "[{\"arrays\": 18, \"columns\": 64, \"load\": 8, \"local\": 9.0, \"ports\": 2304, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 2]|grouped|experts|decode|16|32768|analytic": {
+   "ms": 65.9780390899761
+  },
+  "[{\"arrays\": 18, \"columns\": 64, \"load\": 8, \"local\": 9.0, \"ports\": 2304, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 2]|grouped|experts|decode|16|32768|accelforge": {
+   "ms": 72.40486949822686
+  },
+  "[{\"arrays\": 18, \"columns\": 64, \"load\": 8, \"local\": 9.0, \"ports\": 2304, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 2]|latent|experts|decode|16|4096|analytic": {
+   "ms": 34.123734907078145
+  },
+  "[{\"arrays\": 18, \"columns\": 64, \"load\": 8, \"local\": 9.0, \"ports\": 2304, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 2]|latent|experts|decode|16|4096|accelforge": {
+   "ms": 34.2919914602362
+  },
+  "[{\"arrays\": 18, \"columns\": 64, \"load\": 8, \"local\": 9.0, \"ports\": 2304, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 2]|latent|experts|decode|16|32768|analytic": {
+   "ms": 148.82113942547818
+  },
+  "[{\"arrays\": 18, \"columns\": 64, \"load\": 8, \"local\": 9.0, \"ports\": 2304, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 2]|latent|experts|decode|16|32768|accelforge": {
+   "ms": 148.98939597863577
+  },
+  "[{\"arrays\": 18, \"columns\": 64, \"load\": 8, \"local\": 9.0, \"ports\": 2304, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 2]|hybrid|experts|decode|16|4096|analytic": {
+   "ms": 21.61516721979901
+  },
+  "[{\"arrays\": 18, \"columns\": 64, \"load\": 8, \"local\": 9.0, \"ports\": 2304, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 2]|hybrid|experts|decode|16|4096|accelforge": {
+   "ms": 21.761023713847205
+  },
+  "[{\"arrays\": 18, \"columns\": 64, \"load\": 8, \"local\": 9.0, \"ports\": 2304, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 2]|hybrid|experts|decode|16|32768|analytic": {
+   "ms": 22.023117261399022
+  },
+  "[{\"arrays\": 18, \"columns\": 64, \"load\": 8, \"local\": 9.0, \"ports\": 2304, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 2]|hybrid|experts|decode|16|32768|accelforge": {
+   "ms": 22.21717343544722
+  },
+  "[{\"arrays\": 18, \"columns\": 64, \"load\": 8, \"local\": 9.0, \"ports\": 2304, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 2]|recurrent|experts|decode|16|4096|analytic": {
+   "ms": 21.21724287615116
+  },
+  "[{\"arrays\": 18, \"columns\": 64, \"load\": 8, \"local\": 9.0, \"ports\": 2304, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 2]|recurrent|experts|decode|16|4096|accelforge": {
+   "ms": 21.357680102316838
+  },
+  "[{\"arrays\": 18, \"columns\": 64, \"load\": 8, \"local\": 9.0, \"ports\": 2304, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 2]|recurrent|experts|decode|16|32768|analytic": {
+   "ms": 21.21724287615116
+  },
+  "[{\"arrays\": 18, \"columns\": 64, \"load\": 8, \"local\": 9.0, \"ports\": 2304, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 2]|recurrent|experts|decode|16|32768|accelforge": {
+   "ms": 21.357680102316838
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 16, \"local\": 8.0, \"ports\": 2048, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 4]|grouped|experts|decode|16|4096|analytic": {
+   "ms": 21.255548516478864
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 16, \"local\": 8.0, \"ports\": 2048, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 4]|grouped|experts|decode|16|4096|accelforge": {
+   "ms": 21.491620371893877
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 16, \"local\": 8.0, \"ports\": 2048, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 4]|grouped|experts|decode|16|32768|analytic": {
+   "ms": 80.29550850823908
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 16, \"local\": 8.0, \"ports\": 2048, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 4]|grouped|experts|decode|16|32768|accelforge": {
+   "ms": 101.28885450796663
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 16, \"local\": 8.0, \"ports\": 2048, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 4]|latent|experts|decode|16|4096|analytic": {
+   "ms": 32.368050898361446
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 16, \"local\": 8.0, \"ports\": 2048, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 4]|latent|experts|decode|16|4096|accelforge": {
+   "ms": 32.43477005288079
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 16, \"local\": 8.0, \"ports\": 2048, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 4]|latent|experts|decode|16|32768|analytic": {
+   "ms": 169.35723405125415
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 16, \"local\": 8.0, \"ports\": 2048, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 4]|latent|experts|decode|16|32768|accelforge": {
+   "ms": 169.42498257482572
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 16, \"local\": 8.0, \"ports\": 2048, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 4]|hybrid|experts|decode|16|4096|analytic": {
+   "ms": 16.913004472534332
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 16, \"local\": 8.0, \"ports\": 2048, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 4]|hybrid|experts|decode|16|4096|accelforge": {
+   "ms": 17.048921783773135
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 16, \"local\": 8.0, \"ports\": 2048, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 4]|hybrid|experts|decode|16|32768|analytic": {
+   "ms": 17.14918290453432
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 16, \"local\": 8.0, \"ports\": 2048, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 4]|hybrid|experts|decode|16|32768|accelforge": {
+   "ms": 17.28510021577311
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 16, \"local\": 8.0, \"ports\": 2048, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 4]|recurrent|experts|decode|16|4096|analytic": {
+   "ms": 16.538227549380174
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 16, \"local\": 8.0, \"ports\": 2048, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 4]|recurrent|experts|decode|16|4096|accelforge": {
+   "ms": 16.673763061281118
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 16, \"local\": 8.0, \"ports\": 2048, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 4]|recurrent|experts|decode|16|32768|analytic": {
+   "ms": 16.538227549380174
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 16, \"local\": 8.0, \"ports\": 2048, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 4]|recurrent|experts|decode|16|32768|accelforge": {
+   "ms": 16.673763061281118
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 4.0, \"ports\": 1024, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 1.5]|grouped|experts|decode|16|4096|analytic": {
+   "ms": 24.936684038540257
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 4.0, \"ports\": 1024, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 1.5]|grouped|experts|decode|16|4096|accelforge": {
+   "ms": 26.34945845194035
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 4.0, \"ports\": 1024, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 1.5]|grouped|experts|decode|16|32768|analytic": {
+   "ms": 68.98733558414057
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 4.0, \"ports\": 1024, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 1.5]|grouped|experts|decode|16|32768|accelforge": {
+   "ms": 81.5291751111401
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 4.0, \"ports\": 1024, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 1.5]|latent|experts|decode|16|4096|analytic": {
+   "ms": 36.006466167801314
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 4.0, \"ports\": 1024, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 1.5]|latent|experts|decode|16|4096|accelforge": {
+   "ms": 36.08592928478538
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 4.0, \"ports\": 1024, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 1.5]|latent|experts|decode|16|32768|analytic": {
+   "ms": 158.00949618380085
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 4.0, \"ports\": 1024, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 1.5]|latent|experts|decode|16|32768|accelforge": {
+   "ms": 158.08895930078583
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 4.0, \"ports\": 1024, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 1.5]|hybrid|experts|decode|16|4096|analytic": {
+   "ms": 22.364730030124942
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 4.0, \"ports\": 1024, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 1.5]|hybrid|experts|decode|16|4096|accelforge": {
+   "ms": 22.350933028079957
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 4.0, \"ports\": 1024, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 1.5]|hybrid|experts|decode|16|32768|analytic": {
+   "ms": 22.837370212508425
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 4.0, \"ports\": 1024, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 1.5]|hybrid|experts|decode|16|32768|accelforge": {
+   "ms": 22.808017846854206
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 4.0, \"ports\": 1024, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 1.5]|recurrent|experts|decode|16|4096|analytic": {
+   "ms": 21.41938858892206
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 4.0, \"ports\": 1024, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 1.5]|recurrent|experts|decode|16|4096|accelforge": {
+   "ms": 21.397632324346173
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 4.0, \"ports\": 1024, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 1.5]|recurrent|experts|decode|16|32768|analytic": {
+   "ms": 21.41938858892206
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 4.0, \"ports\": 1024, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 1.5]|recurrent|experts|decode|16|32768|accelforge": {
+   "ms": 21.397632324346173
+  },
+  "[{\"arrays\": 19, \"columns\": 64, \"load\": 16, \"local\": 5.0, \"ports\": 1216, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 4]|grouped|experts|decode|16|4096|analytic": {
+   "ms": 21.53303722612476
+  },
+  "[{\"arrays\": 19, \"columns\": 64, \"load\": 16, \"local\": 5.0, \"ports\": 1216, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 4]|grouped|experts|decode|16|4096|accelforge": {
+   "ms": 25.04815931000056
+  },
+  "[{\"arrays\": 19, \"columns\": 64, \"load\": 16, \"local\": 5.0, \"ports\": 1216, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 4]|grouped|experts|decode|16|32768|analytic": {
+   "ms": 80.7431289748024
+  },
+  "[{\"arrays\": 19, \"columns\": 64, \"load\": 16, \"local\": 5.0, \"ports\": 1216, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 4]|grouped|experts|decode|16|32768|accelforge": {
+   "ms": 107.32293501816474
+  },
+  "[{\"arrays\": 19, \"columns\": 64, \"load\": 16, \"local\": 5.0, \"ports\": 1216, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 4]|latent|experts|decode|16|4096|analytic": {
+   "ms": 32.50942185894831
+  },
+  "[{\"arrays\": 19, \"columns\": 64, \"load\": 16, \"local\": 5.0, \"ports\": 1216, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 4]|latent|experts|decode|16|4096|accelforge": {
+   "ms": 32.62109670400923
+  },
+  "[{\"arrays\": 19, \"columns\": 64, \"load\": 16, \"local\": 5.0, \"ports\": 1216, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 4]|latent|experts|decode|16|32768|analytic": {
+   "ms": 168.77691900112754
+  },
+  "[{\"arrays\": 19, \"columns\": 64, \"load\": 16, \"local\": 5.0, \"ports\": 1216, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 4]|latent|experts|decode|16|32768|accelforge": {
+   "ms": 168.89051359094563
+  },
+  "[{\"arrays\": 19, \"columns\": 64, \"load\": 16, \"local\": 5.0, \"ports\": 1216, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 4]|hybrid|experts|decode|16|4096|analytic": {
+   "ms": 18.340868185973836
+  },
+  "[{\"arrays\": 19, \"columns\": 64, \"load\": 16, \"local\": 5.0, \"ports\": 1216, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 4]|hybrid|experts|decode|16|4096|accelforge": {
+   "ms": 18.422789611728362
+  },
+  "[{\"arrays\": 19, \"columns\": 64, \"load\": 16, \"local\": 5.0, \"ports\": 1216, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 4]|hybrid|experts|decode|16|32768|analytic": {
+   "ms": 18.553428774773824
+  },
+  "[{\"arrays\": 19, \"columns\": 64, \"load\": 16, \"local\": 5.0, \"ports\": 1216, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 4]|hybrid|experts|decode|16|32768|accelforge": {
+   "ms": 18.669089976528355
+  },
+  "[{\"arrays\": 19, \"columns\": 64, \"load\": 16, \"local\": 5.0, \"ports\": 1216, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 4]|recurrent|experts|decode|16|4096|analytic": {
+   "ms": 17.853154819854485
+  },
+  "[{\"arrays\": 19, \"columns\": 64, \"load\": 16, \"local\": 5.0, \"ports\": 1216, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 4]|recurrent|experts|decode|16|4096|accelforge": {
+   "ms": 17.92825640510986
+  },
+  "[{\"arrays\": 19, \"columns\": 64, \"load\": 16, \"local\": 5.0, \"ports\": 1216, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 4]|recurrent|experts|decode|16|32768|analytic": {
+   "ms": 17.853154819854485
+  },
+  "[{\"arrays\": 19, \"columns\": 64, \"load\": 16, \"local\": 5.0, \"ports\": 1216, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 4]|recurrent|experts|decode|16|32768|accelforge": {
+   "ms": 17.92825640510986
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 4.0, \"ports\": 1024, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 1.5]|grouped|experts|decode|16|4096|analytic": {
+   "ms": 25.151178639500266
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 4.0, \"ports\": 1024, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 1.5]|grouped|experts|decode|16|4096|accelforge": {
+   "ms": 26.561061072100365
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 4.0, \"ports\": 1024, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 1.5]|grouped|experts|decode|16|32768|analytic": {
+   "ms": 69.2018301851008
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 4.0, \"ports\": 1024, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 1.5]|grouped|experts|decode|16|32768|accelforge": {
+   "ms": 81.74077773130041
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 4.0, \"ports\": 1024, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 1.5]|latent|experts|decode|16|4096|analytic": {
+   "ms": 36.54727260236137
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 4.0, \"ports\": 1024, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 1.5]|latent|experts|decode|16|4096|accelforge": {
+   "ms": 36.62745871454547
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 4.0, \"ports\": 1024, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 1.5]|latent|experts|decode|16|32768|analytic": {
+   "ms": 160.92558284876026
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 4.0, \"ports\": 1024, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 1.5]|latent|experts|decode|16|32768|accelforge": {
+   "ms": 161.00576896094532
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 4.0, \"ports\": 1024, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 1.5]|hybrid|experts|decode|16|4096|analytic": {
+   "ms": 23.081255593157568
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 4.0, \"ports\": 1024, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 1.5]|hybrid|experts|decode|16|4096|accelforge": {
+   "ms": 23.0681815863126
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 4.0, \"ports\": 1024, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 1.5]|hybrid|experts|decode|16|32768|analytic": {
+   "ms": 23.557932498741053
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 4.0, \"ports\": 1024, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 1.5]|hybrid|experts|decode|16|32768|accelforge": {
+   "ms": 23.529303128286852
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 4.0, \"ports\": 1024, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 1.5]|recurrent|experts|decode|16|4096|analytic": {
+   "ms": 22.225052265082127
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 4.0, \"ports\": 1024, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 1.5]|recurrent|experts|decode|16|4096|accelforge": {
+   "ms": 22.204018995706264
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 4.0, \"ports\": 1024, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 1.5]|recurrent|experts|decode|16|32768|analytic": {
+   "ms": 22.225052265082127
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 4.0, \"ports\": 1024, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 1.5]|recurrent|experts|decode|16|32768|accelforge": {
+   "ms": 22.204018995706264
+  },
+  "[{\"arrays\": 20, \"columns\": 64, \"load\": 8, \"local\": 5.0, \"ports\": 1280, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 1.5]|grouped|experts|decode|16|4096|analytic": {
+   "ms": 24.325624636661043
+  },
+  "[{\"arrays\": 20, \"columns\": 64, \"load\": 8, \"local\": 5.0, \"ports\": 1280, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 1.5]|grouped|experts|decode|16|4096|accelforge": {
+   "ms": 26.395629750597635
+  },
+  "[{\"arrays\": 20, \"columns\": 64, \"load\": 8, \"local\": 5.0, \"ports\": 1280, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 1.5]|grouped|experts|decode|16|32768|analytic": {
+   "ms": 64.54445122839216
+  },
+  "[{\"arrays\": 20, \"columns\": 64, \"load\": 8, \"local\": 5.0, \"ports\": 1280, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 1.5]|grouped|experts|decode|16|32768|accelforge": {
+   "ms": 81.57534640979686
+  },
+  "[{\"arrays\": 20, \"columns\": 64, \"load\": 8, \"local\": 5.0, \"ports\": 1280, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 1.5]|latent|experts|decode|16|4096|analytic": {
+   "ms": 33.333038199715915
+  },
+  "[{\"arrays\": 20, \"columns\": 64, \"load\": 8, \"local\": 5.0, \"ports\": 1280, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 1.5]|latent|experts|decode|16|4096|accelforge": {
+   "ms": 33.48275278141076
+  },
+  "[{\"arrays\": 20, \"columns\": 64, \"load\": 8, \"local\": 5.0, \"ports\": 1280, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 1.5]|latent|experts|decode|16|32768|analytic": {
+   "ms": 136.34684028611605
+  },
+  "[{\"arrays\": 20, \"columns\": 64, \"load\": 8, \"local\": 5.0, \"ports\": 1280, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 1.5]|latent|experts|decode|16|32768|accelforge": {
+   "ms": 136.49655486781
+  },
+  "[{\"arrays\": 20, \"columns\": 64, \"load\": 8, \"local\": 5.0, \"ports\": 1280, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 1.5]|hybrid|experts|decode|16|4096|analytic": {
+   "ms": 22.793114428372654
+  },
+  "[{\"arrays\": 20, \"columns\": 64, \"load\": 8, \"local\": 5.0, \"ports\": 1280, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 1.5]|hybrid|experts|decode|16|4096|accelforge": {
+   "ms": 22.893686546949283
+  },
+  "[{\"arrays\": 20, \"columns\": 64, \"load\": 8, \"local\": 5.0, \"ports\": 1280, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 1.5]|hybrid|experts|decode|16|32768|analytic": {
+   "ms": 23.28151914934856
+  },
+  "[{\"arrays\": 20, \"columns\": 64, \"load\": 8, \"local\": 5.0, \"ports\": 1280, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 1.5]|hybrid|experts|decode|16|32768|accelforge": {
+   "ms": 23.486835089131908
+  },
+  "[{\"arrays\": 20, \"columns\": 64, \"load\": 8, \"local\": 5.0, \"ports\": 1280, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 1.5]|recurrent|experts|decode|16|4096|analytic": {
+   "ms": 22.098113547431122
+  },
+  "[{\"arrays\": 20, \"columns\": 64, \"load\": 8, \"local\": 5.0, \"ports\": 1280, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 1.5]|recurrent|experts|decode|16|4096|accelforge": {
+   "ms": 22.187412982871734
+  },
+  "[{\"arrays\": 20, \"columns\": 64, \"load\": 8, \"local\": 5.0, \"ports\": 1280, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 1.5]|recurrent|experts|decode|16|32768|analytic": {
+   "ms": 22.098113547431122
+  },
+  "[{\"arrays\": 20, \"columns\": 64, \"load\": 8, \"local\": 5.0, \"ports\": 1280, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 1.5]|recurrent|experts|decode|16|32768|accelforge": {
+   "ms": 22.187412982871734
+  },
+  "[{\"arrays\": 22, \"columns\": 64, \"load\": 8, \"local\": 5.5, \"ports\": 1408, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 3]|grouped|experts|decode|16|4096|analytic": {
+   "ms": 22.039995307994722
+  },
+  "[{\"arrays\": 22, \"columns\": 64, \"load\": 8, \"local\": 5.5, \"ports\": 1408, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 3]|grouped|experts|decode|16|4096|accelforge": {
+   "ms": 24.9737681114071
+  },
+  "[{\"arrays\": 22, \"columns\": 64, \"load\": 8, \"local\": 5.5, \"ports\": 1408, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 3]|grouped|experts|decode|16|32768|analytic": {
+   "ms": 72.87315297228481
+  },
+  "[{\"arrays\": 22, \"columns\": 64, \"load\": 8, \"local\": 5.5, \"ports\": 1408, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 3]|grouped|experts|decode|16|32768|accelforge": {
+   "ms": 82.4429277030915
+  },
+  "[{\"arrays\": 22, \"columns\": 64, \"load\": 8, \"local\": 5.5, \"ports\": 1408, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 3]|latent|experts|decode|16|4096|analytic": {
+   "ms": 30.712269223781515
+  },
+  "[{\"arrays\": 22, \"columns\": 64, \"load\": 8, \"local\": 5.5, \"ports\": 1408, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 3]|latent|experts|decode|16|4096|accelforge": {
+   "ms": 30.873273240777806
+  },
+  "[{\"arrays\": 22, \"columns\": 64, \"load\": 8, \"local\": 5.5, \"ports\": 1408, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 3]|latent|experts|decode|16|32768|analytic": {
+   "ms": 149.24820208988734
+  },
+  "[{\"arrays\": 22, \"columns\": 64, \"load\": 8, \"local\": 5.5, \"ports\": 1408, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 3]|latent|experts|decode|16|32768|accelforge": {
+   "ms": 149.40642230687723
+  },
+  "[{\"arrays\": 22, \"columns\": 64, \"load\": 8, \"local\": 5.5, \"ports\": 1408, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 3]|hybrid|experts|decode|16|4096|analytic": {
+   "ms": 21.075263669956694
+  },
+  "[{\"arrays\": 22, \"columns\": 64, \"load\": 8, \"local\": 5.5, \"ports\": 1408, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 3]|hybrid|experts|decode|16|4096|accelforge": {
+   "ms": 21.182585239251168
+  },
+  "[{\"arrays\": 22, \"columns\": 64, \"load\": 8, \"local\": 5.5, \"ports\": 1408, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 3]|hybrid|experts|decode|16|32768|analytic": {
+   "ms": 21.41989138195668
+  },
+  "[{\"arrays\": 22, \"columns\": 64, \"load\": 8, \"local\": 5.5, \"ports\": 1408, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 3]|hybrid|experts|decode|16|32768|accelforge": {
+   "ms": 21.644820170451165
+  },
+  "[{\"arrays\": 22, \"columns\": 64, \"load\": 8, \"local\": 5.5, \"ports\": 1408, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 3]|recurrent|experts|decode|16|4096|analytic": {
+   "ms": 20.67795529124256
+  },
+  "[{\"arrays\": 22, \"columns\": 64, \"load\": 8, \"local\": 5.5, \"ports\": 1408, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 3]|recurrent|experts|decode|16|4096|accelforge": {
+   "ms": 20.77022754715147
+  },
+  "[{\"arrays\": 22, \"columns\": 64, \"load\": 8, \"local\": 5.5, \"ports\": 1408, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 3]|recurrent|experts|decode|16|32768|analytic": {
+   "ms": 20.67795529124256
+  },
+  "[{\"arrays\": 22, \"columns\": 64, \"load\": 8, \"local\": 5.5, \"ports\": 1408, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 3]|recurrent|experts|decode|16|32768|accelforge": {
+   "ms": 20.77022754715147
+  },
+  "[{\"arrays\": 11, \"columns\": 32, \"load\": 32, \"local\": 3.0, \"ports\": 704, \"rows\": 128, \"shared\": 2, \"vector\": 28}, 2]|grouped|experts|decode|16|4096|analytic": {
+   "ms": 24.31557813446024
+  },
+  "[{\"arrays\": 11, \"columns\": 32, \"load\": 32, \"local\": 3.0, \"ports\": 704, \"rows\": 128, \"shared\": 2, \"vector\": 28}, 2]|grouped|experts|decode|16|4096|accelforge": {
+   "ms": 28.96963563656176
+  },
+  "[{\"arrays\": 11, \"columns\": 32, \"load\": 32, \"local\": 3.0, \"ports\": 704, \"rows\": 128, \"shared\": 2, \"vector\": 28}, 2]|grouped|experts|decode|16|32768|analytic": {
+   "ms": 81.60089781446044
+  },
+  "[{\"arrays\": 11, \"columns\": 32, \"load\": 32, \"local\": 3.0, \"ports\": 704, \"rows\": 128, \"shared\": 2, \"vector\": 28}, 2]|grouped|experts|decode|16|32768|accelforge": {
+   "ms": 118.04897048456274
+  },
+  "[{\"arrays\": 11, \"columns\": 32, \"load\": 32, \"local\": 3.0, \"ports\": 704, \"rows\": 128, \"shared\": 2, \"vector\": 28}, 2]|latent|experts|decode|16|4096|analytic": {
+   "ms": 41.882278973244034
+  },
+  "[{\"arrays\": 11, \"columns\": 32, \"load\": 32, \"local\": 3.0, \"ports\": 704, \"rows\": 128, \"shared\": 2, \"vector\": 28}, 2]|latent|experts|decode|16|4096|accelforge": {
+   "ms": 42.33701187083952
+  },
+  "[{\"arrays\": 11, \"columns\": 32, \"load\": 32, \"local\": 3.0, \"ports\": 704, \"rows\": 128, \"shared\": 2, \"vector\": 28}, 2]|latent|experts|decode|16|32768|analytic": {
+   "ms": 222.38526060524194
+  },
+  "[{\"arrays\": 11, \"columns\": 32, \"load\": 32, \"local\": 3.0, \"ports\": 704, \"rows\": 128, \"shared\": 2, \"vector\": 28}, 2]|latent|experts|decode|16|32768|accelforge": {
+   "ms": 222.8399935028377
+  },
+  "[{\"arrays\": 11, \"columns\": 32, \"load\": 32, \"local\": 3.0, \"ports\": 704, \"rows\": 128, \"shared\": 2, \"vector\": 28}, 2]|hybrid|experts|decode|16|4096|analytic": {
+   "ms": 19.95276059869205
+  },
+  "[{\"arrays\": 11, \"columns\": 32, \"load\": 32, \"local\": 3.0, \"ports\": 704, \"rows\": 128, \"shared\": 2, \"vector\": 28}, 2]|hybrid|experts|decode|16|4096|accelforge": {
+   "ms": 20.38176400400315
+  },
+  "[{\"arrays\": 11, \"columns\": 32, \"load\": 32, \"local\": 3.0, \"ports\": 704, \"rows\": 128, \"shared\": 2, \"vector\": 28}, 2]|hybrid|experts|decode|16|32768|analytic": {
+   "ms": 20.288708067130347
+  },
+  "[{\"arrays\": 11, \"columns\": 32, \"load\": 32, \"local\": 3.0, \"ports\": 704, \"rows\": 128, \"shared\": 2, \"vector\": 28}, 2]|hybrid|experts|decode|16|32768|accelforge": {
+   "ms": 20.830985021603155
+  },
+  "[{\"arrays\": 11, \"columns\": 32, \"load\": 32, \"local\": 3.0, \"ports\": 704, \"rows\": 128, \"shared\": 2, \"vector\": 28}, 2]|recurrent|experts|decode|16|4096|analytic": {
+   "ms": 18.447487994190507
+  },
+  "[{\"arrays\": 11, \"columns\": 32, \"load\": 32, \"local\": 3.0, \"ports\": 704, \"rows\": 128, \"shared\": 2, \"vector\": 28}, 2]|recurrent|experts|decode|16|4096|accelforge": {
+   "ms": 18.81204178143225
+  },
+  "[{\"arrays\": 11, \"columns\": 32, \"load\": 32, \"local\": 3.0, \"ports\": 704, \"rows\": 128, \"shared\": 2, \"vector\": 28}, 2]|recurrent|experts|decode|16|32768|analytic": {
+   "ms": 18.447487994190507
+  },
+  "[{\"arrays\": 11, \"columns\": 32, \"load\": 32, \"local\": 3.0, \"ports\": 704, \"rows\": 128, \"shared\": 2, \"vector\": 28}, 2]|recurrent|experts|decode|16|32768|accelforge": {
+   "ms": 18.81204178143225
+  },
+  "[{\"arrays\": 11, \"columns\": 64, \"load\": 32, \"local\": 5.5, \"ports\": 1408, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 4]|grouped|experts|decode|16|4096|analytic": {
+   "ms": 22.035808775657795
+  },
+  "[{\"arrays\": 11, \"columns\": 64, \"load\": 32, \"local\": 5.5, \"ports\": 1408, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 4]|grouped|experts|decode|16|4096|accelforge": {
+   "ms": 23.006872653013115
+  },
+  "[{\"arrays\": 11, \"columns\": 64, \"load\": 32, \"local\": 5.5, \"ports\": 1408, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 4]|grouped|experts|decode|16|32768|analytic": {
+   "ms": 80.9876323916581
+  },
+  "[{\"arrays\": 11, \"columns\": 64, \"load\": 32, \"local\": 5.5, \"ports\": 1408, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 4]|grouped|experts|decode|16|32768|accelforge": {
+   "ms": 104.22798555662624
+  },
+  "[{\"arrays\": 11, \"columns\": 64, \"load\": 32, \"local\": 5.5, \"ports\": 1408, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 4]|latent|experts|decode|16|4096|analytic": {
+   "ms": 38.621454364231056
+  },
+  "[{\"arrays\": 11, \"columns\": 64, \"load\": 32, \"local\": 5.5, \"ports\": 1408, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 4]|latent|experts|decode|16|4096|accelforge": {
+   "ms": 38.68274349208513
+  },
+  "[{\"arrays\": 11, \"columns\": 64, \"load\": 32, \"local\": 5.5, \"ports\": 1408, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 4]|latent|experts|decode|16|32768|analytic": {
+   "ms": 213.0199465242317
+  },
+  "[{\"arrays\": 11, \"columns\": 64, \"load\": 32, \"local\": 5.5, \"ports\": 1408, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 4]|latent|experts|decode|16|32768|accelforge": {
+   "ms": 213.08123565208453
+  },
+  "[{\"arrays\": 11, \"columns\": 64, \"load\": 32, \"local\": 5.5, \"ports\": 1408, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 4]|hybrid|experts|decode|16|4096|analytic": {
+   "ms": 17.1467628841661
+  },
+  "[{\"arrays\": 11, \"columns\": 64, \"load\": 32, \"local\": 5.5, \"ports\": 1408, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 4]|hybrid|experts|decode|16|4096|accelforge": {
+   "ms": 17.19285271607231
+  },
+  "[{\"arrays\": 11, \"columns\": 64, \"load\": 32, \"local\": 5.5, \"ports\": 1408, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 4]|hybrid|experts|decode|16|32768|analytic": {
+   "ms": 17.48126866336611
+  },
+  "[{\"arrays\": 11, \"columns\": 64, \"load\": 32, \"local\": 5.5, \"ports\": 1408, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 4]|hybrid|experts|decode|16|32768|accelforge": {
+   "ms": 17.644965714472306
+  },
+  "[{\"arrays\": 11, \"columns\": 64, \"load\": 32, \"local\": 5.5, \"ports\": 1408, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 4]|recurrent|experts|decode|16|4096|analytic": {
+   "ms": 16.481895150056886
+  },
+  "[{\"arrays\": 11, \"columns\": 64, \"load\": 32, \"local\": 5.5, \"ports\": 1408, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 4]|recurrent|experts|decode|16|4096|accelforge": {
+   "ms": 16.484992897627723
+  },
+  "[{\"arrays\": 11, \"columns\": 64, \"load\": 32, \"local\": 5.5, \"ports\": 1408, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 4]|recurrent|experts|decode|16|32768|analytic": {
+   "ms": 16.481895150056886
+  },
+  "[{\"arrays\": 11, \"columns\": 64, \"load\": 32, \"local\": 5.5, \"ports\": 1408, \"rows\": 64, \"shared\": 2, \"vector\": 24}, 4]|recurrent|experts|decode|16|32768|accelforge": {
+   "ms": 16.484992897627723
+  },
+  "[{\"arrays\": 12, \"columns\": 32, \"load\": 32, \"local\": 3.0, \"ports\": 768, \"rows\": 128, \"shared\": 2, \"vector\": 24}, 2]|grouped|experts|decode|16|4096|analytic": {
+   "ms": 23.77974445822695
+  },
+  "[{\"arrays\": 12, \"columns\": 32, \"load\": 32, \"local\": 3.0, \"ports\": 768, \"rows\": 128, \"shared\": 2, \"vector\": 24}, 2]|grouped|experts|decode|16|4096|accelforge": {
+   "ms": 28.87555019586419
+  },
+  "[{\"arrays\": 12, \"columns\": 32, \"load\": 32, \"local\": 3.0, \"ports\": 768, \"rows\": 128, \"shared\": 2, \"vector\": 24}, 2]|grouped|experts|decode|16|32768|analytic": {
+   "ms": 77.94533985022679
+  },
+  "[{\"arrays\": 12, \"columns\": 32, \"load\": 32, \"local\": 3.0, \"ports\": 768, \"rows\": 128, \"shared\": 2, \"vector\": 24}, 2]|grouped|experts|decode|16|32768|accelforge": {
+   "ms": 117.95488504386476
+  },
+  "[{\"arrays\": 12, \"columns\": 32, \"load\": 32, \"local\": 3.0, \"ports\": 768, \"rows\": 128, \"shared\": 2, \"vector\": 24}, 2]|latent|experts|decode|16|4096|analytic": {
+   "ms": 39.94852170884678
+  },
+  "[{\"arrays\": 12, \"columns\": 32, \"load\": 32, \"local\": 3.0, \"ports\": 768, \"rows\": 128, \"shared\": 2, \"vector\": 24}, 2]|latent|experts|decode|16|4096|accelforge": {
+   "ms": 40.41747152130906
+  },
+  "[{\"arrays\": 12, \"columns\": 32, \"load\": 32, \"local\": 3.0, \"ports\": 768, \"rows\": 128, \"shared\": 2, \"vector\": 24}, 2]|latent|experts|decode|16|32768|analytic": {
+   "ms": 207.82559716484775
+  },
+  "[{\"arrays\": 12, \"columns\": 32, \"load\": 32, \"local\": 3.0, \"ports\": 768, \"rows\": 128, \"shared\": 2, \"vector\": 24}, 2]|latent|experts|decode|16|32768|accelforge": {
+   "ms": 208.29454697730858
+  },
+  "[{\"arrays\": 12, \"columns\": 32, \"load\": 32, \"local\": 3.0, \"ports\": 768, \"rows\": 128, \"shared\": 2, \"vector\": 24}, 2]|hybrid|experts|decode|16|4096|analytic": {
+   "ms": 20.07320717054739
+  },
+  "[{\"arrays\": 12, \"columns\": 32, \"load\": 32, \"local\": 3.0, \"ports\": 768, \"rows\": 128, \"shared\": 2, \"vector\": 24}, 2]|hybrid|experts|decode|16|4096|accelforge": {
+   "ms": 20.504889681744977
+  },
+  "[{\"arrays\": 12, \"columns\": 32, \"load\": 32, \"local\": 3.0, \"ports\": 768, \"rows\": 128, \"shared\": 2, \"vector\": 24}, 2]|hybrid|experts|decode|16|32768|analytic": {
+   "ms": 20.409122119255198
+  },
+  "[{\"arrays\": 12, \"columns\": 32, \"load\": 32, \"local\": 3.0, \"ports\": 768, \"rows\": 128, \"shared\": 2, \"vector\": 24}, 2]|hybrid|experts|decode|16|32768|accelforge": {
+   "ms": 20.958483382746785
+  },
+  "[{\"arrays\": 12, \"columns\": 32, \"load\": 32, \"local\": 3.0, \"ports\": 768, \"rows\": 128, \"shared\": 2, \"vector\": 24}, 2]|recurrent|experts|decode|16|4096|analytic": {
+   "ms": 18.77381403484866
+  },
+  "[{\"arrays\": 12, \"columns\": 32, \"load\": 32, \"local\": 3.0, \"ports\": 768, \"rows\": 128, \"shared\": 2, \"vector\": 24}, 2]|recurrent|experts|decode|16|4096|accelforge": {
+   "ms": 19.137163848028344
+  },
+  "[{\"arrays\": 12, \"columns\": 32, \"load\": 32, \"local\": 3.0, \"ports\": 768, \"rows\": 128, \"shared\": 2, \"vector\": 24}, 2]|recurrent|experts|decode|16|32768|analytic": {
+   "ms": 18.77381403484866
+  },
+  "[{\"arrays\": 12, \"columns\": 32, \"load\": 32, \"local\": 3.0, \"ports\": 768, \"rows\": 128, \"shared\": 2, \"vector\": 24}, 2]|recurrent|experts|decode|16|32768|accelforge": {
+   "ms": 19.137163848028344
+  },
+  "[{\"arrays\": 11, \"columns\": 64, \"load\": 32, \"local\": 3.0, \"ports\": 704, \"rows\": 64, \"shared\": 2, \"vector\": 28}, 4]|grouped|experts|decode|16|4096|analytic": {
+   "ms": 21.952457735300722
+  },
+  "[{\"arrays\": 11, \"columns\": 64, \"load\": 32, \"local\": 3.0, \"ports\": 704, \"rows\": 64, \"shared\": 2, \"vector\": 28}, 4]|grouped|experts|decode|16|4096|accelforge": {
+   "ms": 31.585560659878936
+  },
+  "[{\"arrays\": 11, \"columns\": 64, \"load\": 32, \"local\": 3.0, \"ports\": 704, \"rows\": 64, \"shared\": 2, \"vector\": 28}, 4]|grouped|experts|decode|16|32768|analytic": {
+   "ms": 81.02347811809088
+  },
+  "[{\"arrays\": 11, \"columns\": 64, \"load\": 32, \"local\": 3.0, \"ports\": 704, \"rows\": 64, \"shared\": 2, \"vector\": 28}, 4]|grouped|experts|decode|16|32768|accelforge": {
+   "ms": 110.6390840394962
+  },
+  "[{\"arrays\": 11, \"columns\": 64, \"load\": 32, \"local\": 3.0, \"ports\": 704, \"rows\": 64, \"shared\": 2, \"vector\": 28}, 4]|latent|experts|decode|16|4096|analytic": {
+   "ms": 38.3741475347954
+  },
+  "[{\"arrays\": 11, \"columns\": 64, \"load\": 32, \"local\": 3.0, \"ports\": 704, \"rows\": 64, \"shared\": 2, \"vector\": 28}, 4]|latent|experts|decode|16|4096|accelforge": {
+   "ms": 38.31834398646503
+  },
+  "[{\"arrays\": 11, \"columns\": 64, \"load\": 32, \"local\": 3.0, \"ports\": 704, \"rows\": 64, \"shared\": 2, \"vector\": 28}, 4]|latent|experts|decode|16|32768|analytic": {
+   "ms": 211.07601095879488
+  },
+  "[{\"arrays\": 11, \"columns\": 64, \"load\": 32, \"local\": 3.0, \"ports\": 704, \"rows\": 64, \"shared\": 2, \"vector\": 28}, 4]|latent|experts|decode|16|32768|accelforge": {
+   "ms": 211.02020741046343
+  },
+  "[{\"arrays\": 11, \"columns\": 64, \"load\": 32, \"local\": 3.0, \"ports\": 704, \"rows\": 64, \"shared\": 2, \"vector\": 28}, 4]|hybrid|experts|decode|16|4096|analytic": {
+   "ms": 17.62235766945995
+  },
+  "[{\"arrays\": 11, \"columns\": 64, \"load\": 32, \"local\": 3.0, \"ports\": 704, \"rows\": 64, \"shared\": 2, \"vector\": 28}, 4]|hybrid|experts|decode|16|4096|accelforge": {
+   "ms": 17.49014091635531
+  },
+  "[{\"arrays\": 11, \"columns\": 64, \"load\": 32, \"local\": 3.0, \"ports\": 704, \"rows\": 64, \"shared\": 2, \"vector\": 28}, 4]|hybrid|experts|decode|16|32768|analytic": {
+   "ms": 17.953971467859944
+  },
+  "[{\"arrays\": 11, \"columns\": 64, \"load\": 32, \"local\": 3.0, \"ports\": 704, \"rows\": 64, \"shared\": 2, \"vector\": 28}, 4]|hybrid|experts|decode|16|32768|accelforge": {
+   "ms": 17.939361933955315
+  },
+  "[{\"arrays\": 11, \"columns\": 64, \"load\": 32, \"local\": 3.0, \"ports\": 704, \"rows\": 64, \"shared\": 2, \"vector\": 28}, 4]|recurrent|experts|decode|16|4096|analytic": {
+   "ms": 16.11233831842537
+  },
+  "[{\"arrays\": 11, \"columns\": 64, \"load\": 32, \"local\": 3.0, \"ports\": 704, \"rows\": 64, \"shared\": 2, \"vector\": 28}, 4]|recurrent|experts|decode|16|4096|accelforge": {
+   "ms": 15.929729417803035
+  },
+  "[{\"arrays\": 11, \"columns\": 64, \"load\": 32, \"local\": 3.0, \"ports\": 704, \"rows\": 64, \"shared\": 2, \"vector\": 28}, 4]|recurrent|experts|decode|16|32768|analytic": {
+   "ms": 16.11233831842537
+  },
+  "[{\"arrays\": 11, \"columns\": 64, \"load\": 32, \"local\": 3.0, \"ports\": 704, \"rows\": 64, \"shared\": 2, \"vector\": 28}, 4]|recurrent|experts|decode|16|32768|accelforge": {
+   "ms": 15.929729417803035
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 8, \"ports\": 2048, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 1.5]|grouped|experts|decode|16|4096|analytic": {
+   "ms": 24.964295864786628
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 8, \"ports\": 2048, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 1.5]|grouped|experts|decode|16|4096|accelforge": {
+   "ms": 25.528796952281613
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 8, \"ports\": 2048, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 1.5]|grouped|experts|decode|16|32768|analytic": {
+   "ms": 69.01494741038744
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 8, \"ports\": 2048, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 1.5]|grouped|experts|decode|16|32768|accelforge": {
+   "ms": 72.06534699388168
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 8, \"ports\": 2048, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 1.5]|latent|experts|decode|16|4096|analytic": {
+   "ms": 36.463424136484015
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 8, \"ports\": 2048, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 1.5]|latent|experts|decode|16|4096|accelforge": {
+   "ms": 36.627503671563
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 8, \"ports\": 2048, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 1.5]|latent|experts|decode|16|32768|analytic": {
+   "ms": 160.84173438288298
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 8, \"ports\": 2048, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 1.5]|latent|experts|decode|16|32768|accelforge": {
+   "ms": 161.00581391796263
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 8, \"ports\": 2048, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 1.5]|hybrid|experts|decode|16|4096|analytic": {
+   "ms": 22.633586095664043
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 8, \"ports\": 2048, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 1.5]|hybrid|experts|decode|16|4096|accelforge": {
+   "ms": 22.770226402102885
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 8, \"ports\": 2048, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 1.5]|hybrid|experts|decode|16|32768|analytic": {
+   "ms": 23.11025925482941
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 8, \"ports\": 2048, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 1.5]|hybrid|experts|decode|16|32768|accelforge": {
+   "ms": 23.23134794407714
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 8, \"ports\": 2048, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 1.5]|recurrent|experts|decode|16|4096|analytic": {
+   "ms": 22.067797952786524
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 8, \"ports\": 2048, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 1.5]|recurrent|experts|decode|16|4096|accelforge": {
+   "ms": 22.204056459887497
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 8, \"ports\": 2048, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 1.5]|recurrent|experts|decode|16|32768|analytic": {
+   "ms": 22.067797952786524
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 8, \"ports\": 2048, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 1.5]|recurrent|experts|decode|16|32768|accelforge": {
+   "ms": 22.204056459887497
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 8, \"ports\": 2048, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 3]|grouped|experts|decode|16|4096|analytic": {
+   "ms": 24.960743883233004
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 8, \"ports\": 2048, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 3]|grouped|experts|decode|16|4096|accelforge": {
+   "ms": 25.52524497072799
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 8, \"ports\": 2048, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 3]|grouped|experts|decode|16|32768|analytic": {
+   "ms": 69.64903086481812
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 8, \"ports\": 2048, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 3]|grouped|experts|decode|16|32768|accelforge": {
+   "ms": 72.06179501232796
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 8, \"ports\": 2048, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 3]|latent|experts|decode|16|4096|analytic": {
+   "ms": 36.4599371075473
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 8, \"ports\": 2048, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 3]|latent|experts|decode|16|4096|accelforge": {
+   "ms": 36.62401664262629
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 8, \"ports\": 2048, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 3]|latent|experts|decode|16|32768|analytic": {
+   "ms": 160.83824735394612
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 8, \"ports\": 2048, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 3]|latent|experts|decode|16|32768|accelforge": {
+   "ms": 161.00232688902577
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 8, \"ports\": 2048, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 3]|hybrid|experts|decode|16|4096|analytic": {
+   "ms": 22.38205711710191
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 8, \"ports\": 2048, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 3]|hybrid|experts|decode|16|4096|accelforge": {
+   "ms": 22.518697423540754
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 8, \"ports\": 2048, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 3]|hybrid|experts|decode|16|32768|analytic": {
+   "ms": 22.83820683870192
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 8, \"ports\": 2048, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 3]|hybrid|experts|decode|16|32768|accelforge": {
+   "ms": 22.974847145140767
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 8, \"ports\": 2048, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 3]|recurrent|experts|decode|16|4096|analytic": {
+   "ms": 22.064310923849824
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 8, \"ports\": 2048, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 3]|recurrent|experts|decode|16|4096|accelforge": {
+   "ms": 22.200569430950797
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 8, \"ports\": 2048, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 3]|recurrent|experts|decode|16|32768|analytic": {
+   "ms": 22.064310923849824
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 8, \"ports\": 2048, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 3]|recurrent|experts|decode|16|32768|accelforge": {
+   "ms": 22.200569430950797
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 8, \"ports\": 2048, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 4]|grouped|experts|decode|16|4096|analytic": {
+   "ms": 24.96003685052331
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 8, \"ports\": 2048, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 4]|grouped|experts|decode|16|4096|accelforge": {
+   "ms": 25.524537938018295
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 8, \"ports\": 2048, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 4]|grouped|experts|decode|16|32768|analytic": {
+   "ms": 79.50107274965241
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 8, \"ports\": 2048, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 4]|grouped|experts|decode|16|32768|accelforge": {
+   "ms": 81.46574432133235
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 8, \"ports\": 2048, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 4]|latent|experts|decode|16|4096|analytic": {
+   "ms": 36.459230074837606
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 8, \"ports\": 2048, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 4]|latent|experts|decode|16|4096|accelforge": {
+   "ms": 36.623309609916596
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 8, \"ports\": 2048, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 4]|latent|experts|decode|16|32768|analytic": {
+   "ms": 167.36971595240558
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 8, \"ports\": 2048, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 4]|latent|experts|decode|16|32768|accelforge": {
+   "ms": 167.43382720868027
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 8, \"ports\": 2048, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 4]|hybrid|experts|decode|16|4096|analytic": {
+   "ms": 22.380090496366776
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 8, \"ports\": 2048, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 4]|hybrid|experts|decode|16|4096|accelforge": {
+   "ms": 22.516730802805625
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 8, \"ports\": 2048, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 4]|hybrid|experts|decode|16|32768|analytic": {
+   "ms": 22.836240217966786
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 8, \"ports\": 2048, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 4]|hybrid|experts|decode|16|32768|accelforge": {
+   "ms": 22.972880524405635
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 8, \"ports\": 2048, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 4]|recurrent|experts|decode|16|4096|analytic": {
+   "ms": 22.06360389114014
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 8, \"ports\": 2048, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 4]|recurrent|experts|decode|16|4096|accelforge": {
+   "ms": 22.19986239824111
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 8, \"ports\": 2048, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 4]|recurrent|experts|decode|16|32768|analytic": {
+   "ms": 22.06360389114014
+  },
+  "[{\"arrays\": 16, \"columns\": 64, \"load\": 8, \"local\": 8, \"ports\": 2048, \"rows\": 64, \"shared\": 2, \"vector\": 20}, 4]|recurrent|experts|decode|16|32768|accelforge": {
+   "ms": 22.19986239824111
+  },
+  "[{\"arrays\": 8, \"columns\": 64, \"load\": 16, \"local\": 4, \"ports\": 1024, \"rows\": 128, \"shared\": 2, \"vector\": 20}, 1.5]|grouped|experts|decode|16|4096|analytic": {
+   "ms": 23.52750190663043
+  },
+  "[{\"arrays\": 8, \"columns\": 64, \"load\": 16, \"local\": 4, \"ports\": 1024, \"rows\": 128, \"shared\": 2, \"vector\": 20}, 1.5]|grouped|experts|decode|16|4096|accelforge": {
+   "ms": 25.526491865422397
+  },
+  "[{\"arrays\": 8, \"columns\": 64, \"load\": 16, \"local\": 4, \"ports\": 1024, \"rows\": 128, \"shared\": 2, \"vector\": 20}, 1.5]|grouped|experts|decode|16|32768|analytic": {
+   "ms": 67.57815345223017
+  },
+  "[{\"arrays\": 8, \"columns\": 64, \"load\": 16, \"local\": 4, \"ports\": 1024, \"rows\": 128, \"shared\": 2, \"vector\": 20}, 1.5]|grouped|experts|decode|16|32768|accelforge": {
+   "ms": 85.34458423022238
+  },
+  "[{\"arrays\": 8, \"columns\": 64, \"load\": 16, \"local\": 4, \"ports\": 1024, \"rows\": 128, \"shared\": 2, \"vector\": 20}, 1.5]|latent|experts|decode|16|4096|analytic": {
+   "ms": 36.036511208991165
+  },
+  "[{\"arrays\": 8, \"columns\": 64, \"load\": 16, \"local\": 4, \"ports\": 1024, \"rows\": 128, \"shared\": 2, \"vector\": 20}, 1.5]|latent|experts|decode|16|4096|accelforge": {
+   "ms": 36.17866991971149
+  },
+  "[{\"arrays\": 8, \"columns\": 64, \"load\": 16, \"local\": 4, \"ports\": 1024, \"rows\": 128, \"shared\": 2, \"vector\": 20}, 1.5]|latent|experts|decode|16|32768|analytic": {
+   "ms": 166.8928584473911
+  },
+  "[{\"arrays\": 8, \"columns\": 64, \"load\": 16, \"local\": 4, \"ports\": 1024, \"rows\": 128, \"shared\": 2, \"vector\": 20}, 1.5]|latent|experts|decode|16|32768|accelforge": {
+   "ms": 167.03501715811146
+  },
+  "[{\"arrays\": 8, \"columns\": 64, \"load\": 16, \"local\": 4, \"ports\": 1024, \"rows\": 128, \"shared\": 2, \"vector\": 20}, 1.5]|hybrid|experts|decode|16|4096|analytic": {
+   "ms": 21.333748016934894
+  },
+  "[{\"arrays\": 8, \"columns\": 64, \"load\": 16, \"local\": 4, \"ports\": 1024, \"rows\": 128, \"shared\": 2, \"vector\": 20}, 1.5]|hybrid|experts|decode|16|4096|accelforge": {
+   "ms": 21.390032541544045
+  },
+  "[{\"arrays\": 8, \"columns\": 64, \"load\": 16, \"local\": 4, \"ports\": 1024, \"rows\": 128, \"shared\": 2, \"vector\": 20}, 1.5]|hybrid|experts|decode|16|32768|analytic": {
+   "ms": 21.79631834737362
+  },
+  "[{\"arrays\": 8, \"columns\": 64, \"load\": 16, \"local\": 4, \"ports\": 1024, \"rows\": 128, \"shared\": 2, \"vector\": 20}, 1.5]|hybrid|experts|decode|16|32768|accelforge": {
+   "ms": 21.846182263144044
+  },
+  "[{\"arrays\": 8, \"columns\": 64, \"load\": 16, \"local\": 4, \"ports\": 1024, \"rows\": 128, \"shared\": 2, \"vector\": 20}, 1.5]|recurrent|experts|decode|16|4096|analytic": {
+   "ms": 20.59626963118386
+  },
+  "[{\"arrays\": 8, \"columns\": 64, \"load\": 16, \"local\": 4, \"ports\": 1024, \"rows\": 128, \"shared\": 2, \"vector\": 20}, 1.5]|recurrent|experts|decode|16|4096|accelforge": {
+   "ms": 20.602431801576188
+  },
+  "[{\"arrays\": 8, \"columns\": 64, \"load\": 16, \"local\": 4, \"ports\": 1024, \"rows\": 128, \"shared\": 2, \"vector\": 20}, 1.5]|recurrent|experts|decode|16|32768|analytic": {
+   "ms": 20.59626963118386
+  },
+  "[{\"arrays\": 8, \"columns\": 64, \"load\": 16, \"local\": 4, \"ports\": 1024, \"rows\": 128, \"shared\": 2, \"vector\": 20}, 1.5]|recurrent|experts|decode|16|32768|accelforge": {
+   "ms": 20.602431801576188
+  },
+  "[{\"arrays\": 8, \"columns\": 64, \"load\": 16, \"local\": 4, \"ports\": 1024, \"rows\": 128, \"shared\": 2, \"vector\": 20}, 3]|grouped|experts|decode|16|4096|analytic": {
+   "ms": 23.523949925076806
+  },
+  "[{\"arrays\": 8, \"columns\": 64, \"load\": 16, \"local\": 4, \"ports\": 1024, \"rows\": 128, \"shared\": 2, \"vector\": 20}, 3]|grouped|experts|decode|16|4096|accelforge": {
+   "ms": 25.522939883868773
+  },
+  "[{\"arrays\": 8, \"columns\": 64, \"load\": 16, \"local\": 4, \"ports\": 1024, \"rows\": 128, \"shared\": 2, \"vector\": 20}, 3]|grouped|experts|decode|16|32768|analytic": {
+   "ms": 72.41455070491942
+  },
+  "[{\"arrays\": 8, \"columns\": 64, \"load\": 16, \"local\": 4, \"ports\": 1024, \"rows\": 128, \"shared\": 2, \"vector\": 20}, 3]|grouped|experts|decode|16|32768|accelforge": {
+   "ms": 85.34103224866868
+  },
+  "[{\"arrays\": 8, \"columns\": 64, \"load\": 16, \"local\": 4, \"ports\": 1024, \"rows\": 128, \"shared\": 2, \"vector\": 20}, 3]|latent|experts|decode|16|4096|analytic": {
+   "ms": 36.033024180054454
+  },
+  "[{\"arrays\": 8, \"columns\": 64, \"load\": 16, \"local\": 4, \"ports\": 1024, \"rows\": 128, \"shared\": 2, \"vector\": 20}, 3]|latent|experts|decode|16|4096|accelforge": {
+   "ms": 36.17518289077478
+  },
+  "[{\"arrays\": 8, \"columns\": 64, \"load\": 16, \"local\": 4, \"ports\": 1024, \"rows\": 128, \"shared\": 2, \"vector\": 20}, 3]|latent|experts|decode|16|32768|analytic": {
+   "ms": 166.88937141845426
+  },
+  "[{\"arrays\": 8, \"columns\": 64, \"load\": 16, \"local\": 4, \"ports\": 1024, \"rows\": 128, \"shared\": 2, \"vector\": 20}, 3]|latent|experts|decode|16|32768|accelforge": {
+   "ms": 167.0315301291746
+  },
+  "[{\"arrays\": 8, \"columns\": 64, \"load\": 16, \"local\": 4, \"ports\": 1024, \"rows\": 128, \"shared\": 2, \"vector\": 20}, 3]|hybrid|experts|decode|16|4096|analytic": {
+   "ms": 21.327741811947316
+  },
+  "[{\"arrays\": 8, \"columns\": 64, \"load\": 16, \"local\": 4, \"ports\": 1024, \"rows\": 128, \"shared\": 2, \"vector\": 20}, 3]|hybrid|experts|decode|16|4096|accelforge": {
+   "ms": 21.38402633655647
+  },
+  "[{\"arrays\": 8, \"columns\": 64, \"load\": 16, \"local\": 4, \"ports\": 1024, \"rows\": 128, \"shared\": 2, \"vector\": 20}, 3]|hybrid|experts|decode|16|32768|analytic": {
+   "ms": 21.783891533547326
+  },
+  "[{\"arrays\": 8, \"columns\": 64, \"load\": 16, \"local\": 4, \"ports\": 1024, \"rows\": 128, \"shared\": 2, \"vector\": 20}, 3]|hybrid|experts|decode|16|32768|accelforge": {
+   "ms": 21.84017605815647
+  },
+  "[{\"arrays\": 8, \"columns\": 64, \"load\": 16, \"local\": 4, \"ports\": 1024, \"rows\": 128, \"shared\": 2, \"vector\": 20}, 3]|recurrent|experts|decode|16|4096|analytic": {
+   "ms": 20.592782602247155
+  },
+  "[{\"arrays\": 8, \"columns\": 64, \"load\": 16, \"local\": 4, \"ports\": 1024, \"rows\": 128, \"shared\": 2, \"vector\": 20}, 3]|recurrent|experts|decode|16|4096|accelforge": {
+   "ms": 20.598944772639484
+  },
+  "[{\"arrays\": 8, \"columns\": 64, \"load\": 16, \"local\": 4, \"ports\": 1024, \"rows\": 128, \"shared\": 2, \"vector\": 20}, 3]|recurrent|experts|decode|16|32768|analytic": {
+   "ms": 20.592782602247155
+  },
+  "[{\"arrays\": 8, \"columns\": 64, \"load\": 16, \"local\": 4, \"ports\": 1024, \"rows\": 128, \"shared\": 2, \"vector\": 20}, 3]|recurrent|experts|decode|16|32768|accelforge": {
+   "ms": 20.598944772639484
+  },
+  "[{\"arrays\": 8, \"columns\": 64, \"load\": 16, \"local\": 4, \"ports\": 1024, \"rows\": 128, \"shared\": 2, \"vector\": 20}, 4]|grouped|experts|decode|16|4096|analytic": {
+   "ms": 23.523242892367115
+  },
+  "[{\"arrays\": 8, \"columns\": 64, \"load\": 16, \"local\": 4, \"ports\": 1024, \"rows\": 128, \"shared\": 2, \"vector\": 20}, 4]|grouped|experts|decode|16|4096|accelforge": {
+   "ms": 25.522232851159075
+  },
+  "[{\"arrays\": 8, \"columns\": 64, \"load\": 16, \"local\": 4, \"ports\": 1024, \"rows\": 128, \"shared\": 2, \"vector\": 20}, 4]|grouped|experts|decode|16|32768|analytic": {
+   "ms": 82.65329670570925
+  },
+  "[{\"arrays\": 8, \"columns\": 64, \"load\": 16, \"local\": 4, \"ports\": 1024, \"rows\": 128, \"shared\": 2, \"vector\": 20}, 4]|grouped|experts|decode|16|32768|accelforge": {
+   "ms": 89.61468622466695
+  },
+  "[{\"arrays\": 8, \"columns\": 64, \"load\": 16, \"local\": 4, \"ports\": 1024, \"rows\": 128, \"shared\": 2, \"vector\": 20}, 4]|latent|experts|decode|16|4096|analytic": {
+   "ms": 36.032317147344756
+  },
+  "[{\"arrays\": 8, \"columns\": 64, \"load\": 16, \"local\": 4, \"ports\": 1024, \"rows\": 128, \"shared\": 2, \"vector\": 20}, 4]|latent|experts|decode|16|4096|accelforge": {
+   "ms": 36.17447585806509
+  },
+  "[{\"arrays\": 8, \"columns\": 64, \"load\": 16, \"local\": 4, \"ports\": 1024, \"rows\": 128, \"shared\": 2, \"vector\": 20}, 4]|latent|experts|decode|16|32768|analytic": {
+   "ms": 176.5405090453838
+  },
+  "[{\"arrays\": 8, \"columns\": 64, \"load\": 16, \"local\": 4, \"ports\": 1024, \"rows\": 128, \"shared\": 2, \"vector\": 20}, 4]|latent|experts|decode|16|32768|accelforge": {
+   "ms": 176.59701569982403
+  },
+  "[{\"arrays\": 8, \"columns\": 64, \"load\": 16, \"local\": 4, \"ports\": 1024, \"rows\": 128, \"shared\": 2, \"vector\": 20}, 4]|hybrid|experts|decode|16|4096|analytic": {
+   "ms": 21.327034779237636
+  },
+  "[{\"arrays\": 8, \"columns\": 64, \"load\": 16, \"local\": 4, \"ports\": 1024, \"rows\": 128, \"shared\": 2, \"vector\": 20}, 4]|hybrid|experts|decode|16|4096|accelforge": {
+   "ms": 21.383319303846786
+  },
+  "[{\"arrays\": 8, \"columns\": 64, \"load\": 16, \"local\": 4, \"ports\": 1024, \"rows\": 128, \"shared\": 2, \"vector\": 20}, 4]|hybrid|experts|decode|16|32768|analytic": {
+   "ms": 21.783184500837642
+  },
+  "[{\"arrays\": 8, \"columns\": 64, \"load\": 16, \"local\": 4, \"ports\": 1024, \"rows\": 128, \"shared\": 2, \"vector\": 20}, 4]|hybrid|experts|decode|16|32768|accelforge": {
+   "ms": 21.839469025446782
+  },
+  "[{\"arrays\": 8, \"columns\": 64, \"load\": 16, \"local\": 4, \"ports\": 1024, \"rows\": 128, \"shared\": 2, \"vector\": 20}, 4]|recurrent|experts|decode|16|4096|analytic": {
+   "ms": 20.592075569537474
+  },
+  "[{\"arrays\": 8, \"columns\": 64, \"load\": 16, \"local\": 4, \"ports\": 1024, \"rows\": 128, \"shared\": 2, \"vector\": 20}, 4]|recurrent|experts|decode|16|4096|accelforge": {
+   "ms": 20.598237739929804
+  },
+  "[{\"arrays\": 8, \"columns\": 64, \"load\": 16, \"local\": 4, \"ports\": 1024, \"rows\": 128, \"shared\": 2, \"vector\": 20}, 4]|recurrent|experts|decode|16|32768|analytic": {
+   "ms": 20.592075569537474
+  },
+  "[{\"arrays\": 8, \"columns\": 64, \"load\": 16, \"local\": 4, \"ports\": 1024, \"rows\": 128, \"shared\": 2, \"vector\": 20}, 4]|recurrent|experts|decode|16|32768|accelforge": {
+   "ms": 20.598237739929804
+  },
+  "[{\"arrays\": 11, \"columns\": 32, \"load\": 32, \"local\": 3, \"ports\": 704, \"rows\": 128, \"shared\": 2, \"vector\": 32}, 1.5]|grouped|experts|decode|16|4096|analytic": {
+   "ms": 26.498482321692045
+  },
+  "[{\"arrays\": 11, \"columns\": 32, \"load\": 32, \"local\": 3, \"ports\": 704, \"rows\": 128, \"shared\": 2, \"vector\": 32}, 1.5]|grouped|experts|decode|16|4096|accelforge": {
+   "ms": 31.19524922850289
+  },
+  "[{\"arrays\": 11, \"columns\": 32, \"load\": 32, \"local\": 3, \"ports\": 704, \"rows\": 128, \"shared\": 2, \"vector\": 32}, 1.5]|grouped|experts|decode|16|32768|analytic": {
+   "ms": 83.52930769129253
+  },
+  "[{\"arrays\": 11, \"columns\": 32, \"load\": 32, \"local\": 3, \"ports\": 704, \"rows\": 128, \"shared\": 2, \"vector\": 32}, 1.5]|grouped|experts|decode|16|32768|accelforge": {
+   "ms": 120.27458407650408
+  },
+  "[{\"arrays\": 11, \"columns\": 32, \"load\": 32, \"local\": 3, \"ports\": 704, \"rows\": 128, \"shared\": 2, \"vector\": 32}, 1.5]|latent|experts|decode|16|4096|analytic": {
+   "ms": 43.932971929027126
+  },
+  "[{\"arrays\": 11, \"columns\": 32, \"load\": 32, \"local\": 3, \"ports\": 704, \"rows\": 128, \"shared\": 2, \"vector\": 32}, 1.5]|latent|experts|decode|16|4096|accelforge": {
+   "ms": 44.39137249053195
+  },
+  "[{\"arrays\": 11, \"columns\": 32, \"load\": 32, \"local\": 3, \"ports\": 704, \"rows\": 128, \"shared\": 2, \"vector\": 32}, 1.5]|latent|experts|decode|16|32768|analytic": {
+   "ms": 223.16348200902462
+  },
+  "[{\"arrays\": 11, \"columns\": 32, \"load\": 32, \"local\": 3, \"ports\": 704, \"rows\": 128, \"shared\": 2, \"vector\": 32}, 1.5]|latent|experts|decode|16|32768|accelforge": {
+   "ms": 223.62188257052964
+  },
+  "[{\"arrays\": 11, \"columns\": 32, \"load\": 32, \"local\": 3, \"ports\": 704, \"rows\": 128, \"shared\": 2, \"vector\": 32}, 1.5]|hybrid|experts|decode|16|4096|analytic": {
+   "ms": 21.90876171655987
+  },
+  "[{\"arrays\": 11, \"columns\": 32, \"load\": 32, \"local\": 3, \"ports\": 704, \"rows\": 128, \"shared\": 2, \"vector\": 32}, 1.5]|hybrid|experts|decode|16|4096|accelforge": {
+   "ms": 22.34143278578028
+  },
+  "[{\"arrays\": 11, \"columns\": 32, \"load\": 32, \"local\": 3, \"ports\": 704, \"rows\": 128, \"shared\": 2, \"vector\": 32}, 1.5]|hybrid|experts|decode|16|32768|analytic": {
+   "ms": 22.371428264449808
+  },
+  "[{\"arrays\": 11, \"columns\": 32, \"load\": 32, \"local\": 3, \"ports\": 704, \"rows\": 128, \"shared\": 2, \"vector\": 32}, 1.5]|hybrid|experts|decode|16|32768|accelforge": {
+   "ms": 22.921744989616645
+  },
+  "[{\"arrays\": 11, \"columns\": 32, \"load\": 32, \"local\": 3, \"ports\": 704, \"rows\": 128, \"shared\": 2, \"vector\": 32}, 1.5]|recurrent|experts|decode|16|4096|analytic": {
+   "ms": 20.35481596608248
+  },
+  "[{\"arrays\": 11, \"columns\": 32, \"load\": 32, \"local\": 3, \"ports\": 704, \"rows\": 128, \"shared\": 2, \"vector\": 32}, 1.5]|recurrent|experts|decode|16|4096|accelforge": {
+   "ms": 20.723037417233545
+  },
+  "[{\"arrays\": 11, \"columns\": 32, \"load\": 32, \"local\": 3, \"ports\": 704, \"rows\": 128, \"shared\": 2, \"vector\": 32}, 1.5]|recurrent|experts|decode|16|32768|analytic": {
+   "ms": 20.35481596608248
+  },
+  "[{\"arrays\": 11, \"columns\": 32, \"load\": 32, \"local\": 3, \"ports\": 704, \"rows\": 128, \"shared\": 2, \"vector\": 32}, 1.5]|recurrent|experts|decode|16|32768|accelforge": {
+   "ms": 20.723037417233545
+  },
+  "[{\"arrays\": 11, \"columns\": 32, \"load\": 32, \"local\": 3, \"ports\": 704, \"rows\": 128, \"shared\": 2, \"vector\": 32}, 3]|grouped|experts|decode|16|4096|analytic": {
+   "ms": 24.04757332144025
+  },
+  "[{\"arrays\": 11, \"columns\": 32, \"load\": 32, \"local\": 3, \"ports\": 704, \"rows\": 128, \"shared\": 2, \"vector\": 32}, 3]|grouped|experts|decode|16|4096|accelforge": {
+   "ms": 28.742841549941822
+  },
+  "[{\"arrays\": 11, \"columns\": 32, \"load\": 32, \"local\": 3, \"ports\": 704, \"rows\": 128, \"shared\": 2, \"vector\": 32}, 3]|grouped|experts|decode|16|32768|analytic": {
+   "ms": 81.0783986910405
+  },
+  "[{\"arrays\": 11, \"columns\": 32, \"load\": 32, \"local\": 3, \"ports\": 704, \"rows\": 128, \"shared\": 2, \"vector\": 32}, 3]|grouped|experts|decode|16|32768|accelforge": {
+   "ms": 117.8221763979427
+  },
+  "[{\"arrays\": 11, \"columns\": 32, \"load\": 32, \"local\": 3, \"ports\": 704, \"rows\": 128, \"shared\": 2, \"vector\": 32}, 3]|latent|experts|decode|16|4096|analytic": {
+   "ms": 41.47928936229951
+  },
+  "[{\"arrays\": 11, \"columns\": 32, \"load\": 32, \"local\": 3, \"ports\": 704, \"rows\": 128, \"shared\": 2, \"vector\": 32}, 3]|latent|experts|decode|16|4096|accelforge": {
+   "ms": 41.93619124549501
+  },
+  "[{\"arrays\": 11, \"columns\": 32, \"load\": 32, \"local\": 3, \"ports\": 704, \"rows\": 128, \"shared\": 2, \"vector\": 32}, 3]|latent|experts|decode|16|32768|analytic": {
+   "ms": 220.70979944229703
+  },
+  "[{\"arrays\": 11, \"columns\": 32, \"load\": 32, \"local\": 3, \"ports\": 704, \"rows\": 128, \"shared\": 2, \"vector\": 32}, 3]|latent|experts|decode|16|32768|accelforge": {
+   "ms": 221.1667013254928
+  },
+  "[{\"arrays\": 11, \"columns\": 32, \"load\": 32, \"local\": 3, \"ports\": 704, \"rows\": 128, \"shared\": 2, \"vector\": 32}, 3]|hybrid|experts|decode|16|4096|analytic": {
+   "ms": 19.454473623236538
+  },
+  "[{\"arrays\": 11, \"columns\": 32, \"load\": 32, \"local\": 3, \"ports\": 704, \"rows\": 128, \"shared\": 2, \"vector\": 32}, 3]|hybrid|experts|decode|16|4096|accelforge": {
+   "ms": 19.885646014147646
+  },
+  "[{\"arrays\": 11, \"columns\": 32, \"load\": 32, \"local\": 3, \"ports\": 704, \"rows\": 128, \"shared\": 2, \"vector\": 32}, 3]|hybrid|experts|decode|16|32768|analytic": {
+   "ms": 19.78343643923655
+  },
+  "[{\"arrays\": 11, \"columns\": 32, \"load\": 32, \"local\": 3, \"ports\": 704, \"rows\": 128, \"shared\": 2, \"vector\": 32}, 3]|hybrid|experts|decode|16|32768|accelforge": {
+   "ms": 20.332698046147655
+  },
+  "[{\"arrays\": 11, \"columns\": 32, \"load\": 32, \"local\": 3, \"ports\": 704, \"rows\": 128, \"shared\": 2, \"vector\": 32}, 3]|recurrent|experts|decode|16|4096|analytic": {
+   "ms": 17.901981136589203
+  },
+  "[{\"arrays\": 11, \"columns\": 32, \"load\": 32, \"local\": 3, \"ports\": 704, \"rows\": 128, \"shared\": 2, \"vector\": 32}, 3]|recurrent|experts|decode|16|4096|accelforge": {
+   "ms": 18.26870390943094
+  },
+  "[{\"arrays\": 11, \"columns\": 32, \"load\": 32, \"local\": 3, \"ports\": 704, \"rows\": 128, \"shared\": 2, \"vector\": 32}, 3]|recurrent|experts|decode|16|32768|analytic": {
+   "ms": 17.901981136589203
+  },
+  "[{\"arrays\": 11, \"columns\": 32, \"load\": 32, \"local\": 3, \"ports\": 704, \"rows\": 128, \"shared\": 2, \"vector\": 32}, 3]|recurrent|experts|decode|16|32768|accelforge": {
+   "ms": 18.26870390943094
+  },
+  "[{\"arrays\": 11, \"columns\": 32, \"load\": 32, \"local\": 3, \"ports\": 704, \"rows\": 128, \"shared\": 2, \"vector\": 32}, 4]|grouped|experts|decode|16|4096|analytic": {
+   "ms": 24.046866288730556
+  },
+  "[{\"arrays\": 11, \"columns\": 32, \"load\": 32, \"local\": 3, \"ports\": 704, \"rows\": 128, \"shared\": 2, \"vector\": 32}, 4]|grouped|experts|decode|16|4096|accelforge": {
+   "ms": 28.74213451723212
+  },
+  "[{\"arrays\": 11, \"columns\": 32, \"load\": 32, \"local\": 3, \"ports\": 704, \"rows\": 128, \"shared\": 2, \"vector\": 32}, 4]|grouped|experts|decode|16|32768|analytic": {
+   "ms": 88.02659863560818
+  },
+  "[{\"arrays\": 11, \"columns\": 32, \"load\": 32, \"local\": 3, \"ports\": 704, \"rows\": 128, \"shared\": 2, \"vector\": 32}, 4]|grouped|experts|decode|16|32768|accelforge": {
+   "ms": 121.89412101141161
+  },
+  "[{\"arrays\": 11, \"columns\": 32, \"load\": 32, \"local\": 3, \"ports\": 704, \"rows\": 128, \"shared\": 2, \"vector\": 32}, 4]|latent|experts|decode|16|4096|analytic": {
+   "ms": 41.47858232958983
+  },
+  "[{\"arrays\": 11, \"columns\": 32, \"load\": 32, \"local\": 3, \"ports\": 704, \"rows\": 128, \"shared\": 2, \"vector\": 32}, 4]|latent|experts|decode|16|4096|accelforge": {
+   "ms": 41.93548421278533
+  },
+  "[{\"arrays\": 11, \"columns\": 32, \"load\": 32, \"local\": 3, \"ports\": 704, \"rows\": 128, \"shared\": 2, \"vector\": 32}, 4]|latent|experts|decode|16|32768|analytic": {
+   "ms": 220.70909240958764
+  },
+  "[{\"arrays\": 11, \"columns\": 32, \"load\": 32, \"local\": 3, \"ports\": 704, \"rows\": 128, \"shared\": 2, \"vector\": 32}, 4]|latent|experts|decode|16|32768|accelforge": {
+   "ms": 221.1659942927834
+  },
+  "[{\"arrays\": 11, \"columns\": 32, \"load\": 32, \"local\": 3, \"ports\": 704, \"rows\": 128, \"shared\": 2, \"vector\": 32}, 4]|hybrid|experts|decode|16|4096|analytic": {
+   "ms": 19.45376659052686
+  },
+  "[{\"arrays\": 11, \"columns\": 32, \"load\": 32, \"local\": 3, \"ports\": 704, \"rows\": 128, \"shared\": 2, \"vector\": 32}, 4]|hybrid|experts|decode|16|4096|accelforge": {
+   "ms": 19.884938981437962
+  },
+  "[{\"arrays\": 11, \"columns\": 32, \"load\": 32, \"local\": 3, \"ports\": 704, \"rows\": 128, \"shared\": 2, \"vector\": 32}, 4]|hybrid|experts|decode|16|32768|analytic": {
+   "ms": 19.782729406526865
+  },
+  "[{\"arrays\": 11, \"columns\": 32, \"load\": 32, \"local\": 3, \"ports\": 704, \"rows\": 128, \"shared\": 2, \"vector\": 32}, 4]|hybrid|experts|decode|16|32768|accelforge": {
+   "ms": 20.331991013437975
+  },
+  "[{\"arrays\": 11, \"columns\": 32, \"load\": 32, \"local\": 3, \"ports\": 704, \"rows\": 128, \"shared\": 2, \"vector\": 32}, 4]|recurrent|experts|decode|16|4096|analytic": {
+   "ms": 17.901274103879533
+  },
+  "[{\"arrays\": 11, \"columns\": 32, \"load\": 32, \"local\": 3, \"ports\": 704, \"rows\": 128, \"shared\": 2, \"vector\": 32}, 4]|recurrent|experts|decode|16|4096|accelforge": {
+   "ms": 18.26799687672127
+  },
+  "[{\"arrays\": 11, \"columns\": 32, \"load\": 32, \"local\": 3, \"ports\": 704, \"rows\": 128, \"shared\": 2, \"vector\": 32}, 4]|recurrent|experts|decode|16|32768|analytic": {
+   "ms": 17.901274103879533
+  },
+  "[{\"arrays\": 11, \"columns\": 32, \"load\": 32, \"local\": 3, \"ports\": 704, \"rows\": 128, \"shared\": 2, \"vector\": 32}, 4]|recurrent|experts|decode|16|32768|accelforge": {
+   "ms": 18.26799687672127
+  },
+  "[{\"arrays\": 19, \"columns\": 64, \"load\": 8, \"local\": 5, \"ports\": 1216, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 1.5]|grouped|experts|decode|16|4096|analytic": {
+   "ms": 24.899811586090248
+  },
+  "[{\"arrays\": 19, \"columns\": 64, \"load\": 8, \"local\": 5, \"ports\": 1216, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 1.5]|grouped|experts|decode|16|4096|accelforge": {
+   "ms": 26.98805232966215
+  },
+  "[{\"arrays\": 19, \"columns\": 64, \"load\": 8, \"local\": 5, \"ports\": 1216, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 1.5]|grouped|experts|decode|16|32768|analytic": {
+   "ms": 66.43829581008973
+  },
+  "[{\"arrays\": 19, \"columns\": 64, \"load\": 8, \"local\": 5, \"ports\": 1216, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 1.5]|grouped|experts|decode|16|32768|accelforge": {
+   "ms": 81.94085393286225
+  },
+  "[{\"arrays\": 19, \"columns\": 64, \"load\": 8, \"local\": 5, \"ports\": 1216, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 1.5]|latent|experts|decode|16|4096|analytic": {
+   "ms": 35.01277411987358
+  },
+  "[{\"arrays\": 19, \"columns\": 64, \"load\": 8, \"local\": 5, \"ports\": 1216, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 1.5]|latent|experts|decode|16|4096|accelforge": {
+   "ms": 35.1310351023939
+  },
+  "[{\"arrays\": 19, \"columns\": 64, \"load\": 8, \"local\": 5, \"ports\": 1216, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 1.5]|latent|experts|decode|16|32768|analytic": {
+   "ms": 147.30115863187348
+  },
+  "[{\"arrays\": 19, \"columns\": 64, \"load\": 8, \"local\": 5, \"ports\": 1216, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 1.5]|latent|experts|decode|16|32768|accelforge": {
+   "ms": 147.419419614394
+  },
+  "[{\"arrays\": 19, \"columns\": 64, \"load\": 8, \"local\": 5, \"ports\": 1216, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 1.5]|hybrid|experts|decode|16|4096|analytic": {
+   "ms": 23.84444649868715
+  },
+  "[{\"arrays\": 19, \"columns\": 64, \"load\": 8, \"local\": 5, \"ports\": 1216, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 1.5]|hybrid|experts|decode|16|4096|accelforge": {
+   "ms": 23.931187892441805
+  },
+  "[{\"arrays\": 19, \"columns\": 64, \"load\": 8, \"local\": 5, \"ports\": 1216, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 1.5]|hybrid|experts|decode|16|32768|analytic": {
+   "ms": 24.33680837005092
+  },
+  "[{\"arrays\": 19, \"columns\": 64, \"load\": 8, \"local\": 5, \"ports\": 1216, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 1.5]|hybrid|experts|decode|16|32768|accelforge": {
+   "ms": 24.497223180757793
+  },
+  "[{\"arrays\": 19, \"columns\": 64, \"load\": 8, \"local\": 5, \"ports\": 1216, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 1.5]|recurrent|experts|decode|16|4096|analytic": {
+   "ms": 23.249746400329876
+  },
+  "[{\"arrays\": 19, \"columns\": 64, \"load\": 8, \"local\": 5, \"ports\": 1216, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 1.5]|recurrent|experts|decode|16|4096|accelforge": {
+   "ms": 23.32484798558536
+  },
+  "[{\"arrays\": 19, \"columns\": 64, \"load\": 8, \"local\": 5, \"ports\": 1216, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 1.5]|recurrent|experts|decode|16|32768|analytic": {
+   "ms": 23.249746400329876
+  },
+  "[{\"arrays\": 19, \"columns\": 64, \"load\": 8, \"local\": 5, \"ports\": 1216, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 1.5]|recurrent|experts|decode|16|32768|accelforge": {
+   "ms": 23.32484798558536
+  },
+  "[{\"arrays\": 19, \"columns\": 64, \"load\": 8, \"local\": 5, \"ports\": 1216, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 3]|grouped|experts|decode|16|4096|analytic": {
+   "ms": 23.48529085687085
+  },
+  "[{\"arrays\": 19, \"columns\": 64, \"load\": 8, \"local\": 5, \"ports\": 1216, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 3]|grouped|experts|decode|16|4096|accelforge": {
+   "ms": 25.573531600442738
+  },
+  "[{\"arrays\": 19, \"columns\": 64, \"load\": 8, \"local\": 5, \"ports\": 1216, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 3]|grouped|experts|decode|16|32768|analytic": {
+   "ms": 70.81312065446384
+  },
+  "[{\"arrays\": 19, \"columns\": 64, \"load\": 8, \"local\": 5, \"ports\": 1216, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 3]|grouped|experts|decode|16|32768|accelforge": {
+   "ms": 80.52633320364289
+  },
+  "[{\"arrays\": 19, \"columns\": 64, \"load\": 8, \"local\": 5, \"ports\": 1216, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 3]|latent|experts|decode|16|4096|analytic": {
+   "ms": 33.598253961288876
+  },
+  "[{\"arrays\": 19, \"columns\": 64, \"load\": 8, \"local\": 5, \"ports\": 1216, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 3]|latent|experts|decode|16|4096|accelforge": {
+   "ms": 33.71651494380918
+  },
+  "[{\"arrays\": 19, \"columns\": 64, \"load\": 8, \"local\": 5, \"ports\": 1216, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 3]|latent|experts|decode|16|32768|analytic": {
+   "ms": 147.35276286965436
+  },
+  "[{\"arrays\": 19, \"columns\": 64, \"load\": 8, \"local\": 5, \"ports\": 1216, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 3]|latent|experts|decode|16|32768|accelforge": {
+   "ms": 147.40508480586718
+  },
+  "[{\"arrays\": 19, \"columns\": 64, \"load\": 8, \"local\": 5, \"ports\": 1216, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 3]|hybrid|experts|decode|16|4096|analytic": {
+   "ms": 22.346968626683505
+  },
+  "[{\"arrays\": 19, \"columns\": 64, \"load\": 8, \"local\": 5, \"ports\": 1216, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 3]|hybrid|experts|decode|16|4096|accelforge": {
+   "ms": 22.433710020438127
+  },
+  "[{\"arrays\": 19, \"columns\": 64, \"load\": 8, \"local\": 5, \"ports\": 1216, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 3]|hybrid|experts|decode|16|32768|analytic": {
+   "ms": 22.741724005883516
+  },
+  "[{\"arrays\": 19, \"columns\": 64, \"load\": 8, \"local\": 5, \"ports\": 1216, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 3]|hybrid|experts|decode|16|32768|accelforge": {
+   "ms": 22.895944951638135
+  },
+  "[{\"arrays\": 19, \"columns\": 64, \"load\": 8, \"local\": 5, \"ports\": 1216, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 3]|recurrent|experts|decode|16|4096|analytic": {
+   "ms": 21.833227433364147
+  },
+  "[{\"arrays\": 19, \"columns\": 64, \"load\": 8, \"local\": 5, \"ports\": 1216, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 3]|recurrent|experts|decode|16|4096|accelforge": {
+   "ms": 21.90832901861961
+  },
+  "[{\"arrays\": 19, \"columns\": 64, \"load\": 8, \"local\": 5, \"ports\": 1216, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 3]|recurrent|experts|decode|16|32768|analytic": {
+   "ms": 21.833227433364147
+  },
+  "[{\"arrays\": 19, \"columns\": 64, \"load\": 8, \"local\": 5, \"ports\": 1216, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 3]|recurrent|experts|decode|16|32768|accelforge": {
+   "ms": 21.90832901861961
+  },
+  "[{\"arrays\": 19, \"columns\": 64, \"load\": 8, \"local\": 5, \"ports\": 1216, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 4]|grouped|experts|decode|16|4096|analytic": {
+   "ms": 23.48458382416116
+  },
+  "[{\"arrays\": 19, \"columns\": 64, \"load\": 8, \"local\": 5, \"ports\": 1216, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 4]|grouped|experts|decode|16|4096|accelforge": {
+   "ms": 25.635002154933016
+  },
+  "[{\"arrays\": 19, \"columns\": 64, \"load\": 8, \"local\": 5, \"ports\": 1216, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 4]|grouped|experts|decode|16|32768|analytic": {
+   "ms": 80.86811416900345
+  },
+  "[{\"arrays\": 19, \"columns\": 64, \"load\": 8, \"local\": 5, \"ports\": 1216, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 4]|grouped|experts|decode|16|32768|accelforge": {
+   "ms": 88.07812420417181
+  },
+  "[{\"arrays\": 19, \"columns\": 64, \"load\": 8, \"local\": 5, \"ports\": 1216, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 4]|latent|experts|decode|16|4096|analytic": {
+   "ms": 33.779467786097314
+  },
+  "[{\"arrays\": 19, \"columns\": 64, \"load\": 8, \"local\": 5, \"ports\": 1216, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 4]|latent|experts|decode|16|4096|accelforge": {
+   "ms": 33.71580791109948
+  },
+  "[{\"arrays\": 19, \"columns\": 64, \"load\": 8, \"local\": 5, \"ports\": 1216, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 4]|latent|experts|decode|16|32768|analytic": {
+   "ms": 168.206878314044
+  },
+  "[{\"arrays\": 19, \"columns\": 64, \"load\": 8, \"local\": 5, \"ports\": 1216, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 4]|latent|experts|decode|16|32768|accelforge": {
+   "ms": 168.3195564880812
+  },
+  "[{\"arrays\": 19, \"columns\": 64, \"load\": 8, \"local\": 5, \"ports\": 1216, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 4]|hybrid|experts|decode|16|4096|analytic": {
+   "ms": 22.346261593973814
+  },
+  "[{\"arrays\": 19, \"columns\": 64, \"load\": 8, \"local\": 5, \"ports\": 1216, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 4]|hybrid|experts|decode|16|4096|accelforge": {
+   "ms": 22.433002987728436
+  },
+  "[{\"arrays\": 19, \"columns\": 64, \"load\": 8, \"local\": 5, \"ports\": 1216, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 4]|hybrid|experts|decode|16|32768|analytic": {
+   "ms": 22.74101697317382
+  },
+  "[{\"arrays\": 19, \"columns\": 64, \"load\": 8, \"local\": 5, \"ports\": 1216, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 4]|hybrid|experts|decode|16|32768|accelforge": {
+   "ms": 22.895237918928444
+  },
+  "[{\"arrays\": 19, \"columns\": 64, \"load\": 8, \"local\": 5, \"ports\": 1216, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 4]|recurrent|experts|decode|16|4096|analytic": {
+   "ms": 21.832520400654463
+  },
+  "[{\"arrays\": 19, \"columns\": 64, \"load\": 8, \"local\": 5, \"ports\": 1216, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 4]|recurrent|experts|decode|16|4096|accelforge": {
+   "ms": 21.907621985909923
+  },
+  "[{\"arrays\": 19, \"columns\": 64, \"load\": 8, \"local\": 5, \"ports\": 1216, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 4]|recurrent|experts|decode|16|32768|analytic": {
+   "ms": 21.832520400654463
+  },
+  "[{\"arrays\": 19, \"columns\": 64, \"load\": 8, \"local\": 5, \"ports\": 1216, \"rows\": 64, \"shared\": 2, \"vector\": 16}, 4]|recurrent|experts|decode|16|32768|accelforge": {
+   "ms": 21.907621985909923
+  }
+ }
+}

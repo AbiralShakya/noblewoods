@@ -1,0 +1,225 @@
+{
+ "label": "simulation: Ramulator 2.1 HBM4, tiles that wait",
+ "runs": [
+  {
+   "times": 1.25,
+   "buffer_kib": 640,
+   "banks": "xor",
+   "refresh": "together",
+   "clocks": 3855,
+   "rounds": 768,
+   "clocks_a_tile": 5.01953125,
+   "extra": 0.03991794272905658
+  },
+  {
+   "times": 1.25,
+   "buffer_kib": 640,
+   "banks": "page",
+   "refresh": "together",
+   "clocks": 4169,
+   "rounds": 768,
+   "clocks_a_tile": 5.428385416666667,
+   "extra": 0.12462202418610557
+  },
+  {
+   "times": 1.25,
+   "buffer_kib": 768,
+   "banks": "xor",
+   "refresh": "together",
+   "clocks": 3752,
+   "rounds": 768,
+   "clocks_a_tile": 4.885416666666667,
+   "extra": 0.012132845945374893
+  },
+  {
+   "times": 1.25,
+   "buffer_kib": 768,
+   "banks": "page",
+   "refresh": "together",
+   "clocks": 4040,
+   "rounds": 768,
+   "clocks_a_tile": 5.260416666666667,
+   "extra": 0.08982321365120338
+  },
+  {
+   "times": 1.25,
+   "buffer_kib": 1024,
+   "banks": "xor",
+   "refresh": "together",
+   "clocks": 3732,
+   "rounds": 768,
+   "clocks_a_tile": 4.859375,
+   "extra": 0.006737681521359118
+  },
+  {
+   "times": 1.25,
+   "buffer_kib": 1024,
+   "banks": "page",
+   "refresh": "together",
+   "clocks": 3811,
+   "rounds": 768,
+   "clocks_a_tile": 4.962239583333333,
+   "extra": 0.02804858099622165
+  },
+  {
+   "times": 1.5,
+   "buffer_kib": 256,
+   "banks": "xor",
+   "refresh": "together",
+   "clocks": 3634,
+   "rounds": 768,
+   "clocks_a_tile": 4.731770833333333,
+   "extra": 0.14709595959595956
+  },
+  {
+   "times": 1.5,
+   "buffer_kib": 256,
+   "banks": "page",
+   "refresh": "together",
+   "clocks": 5014,
+   "rounds": 768,
+   "clocks_a_tile": 6.528645833333333,
+   "extra": 0.5827020202020201
+  },
+  {
+   "times": 1.5,
+   "buffer_kib": 640,
+   "banks": "xor",
+   "refresh": "together",
+   "clocks": 3388,
+   "rounds": 768,
+   "clocks_a_tile": 4.411458333333333,
+   "extra": 0.06944444444444442
+  },
+  {
+   "times": 1.5,
+   "buffer_kib": 640,
+   "banks": "page",
+   "refresh": "together",
+   "clocks": 3772,
+   "rounds": 768,
+   "clocks_a_tile": 4.911458333333333,
+   "extra": 0.19065656565656552
+  },
+  {
+   "times": 1.5,
+   "buffer_kib": 768,
+   "banks": "xor",
+   "refresh": "together",
+   "clocks": 3284,
+   "rounds": 768,
+   "clocks_a_tile": 4.276041666666667,
+   "extra": 0.03661616161616177
+  },
+  {
+   "times": 1.5,
+   "buffer_kib": 768,
+   "banks": "page",
+   "refresh": "together",
+   "clocks": 3634,
+   "rounds": 768,
+   "clocks_a_tile": 4.731770833333333,
+   "extra": 0.14709595959595956
+  },
+  {
+   "times": 1.5,
+   "buffer_kib": 1024,
+   "banks": "xor",
+   "refresh": "together",
+   "clocks": 3193,
+   "rounds": 768,
+   "clocks_a_tile": 4.157552083333333,
+   "extra": 0.007891414141414144
+  },
+  {
+   "times": 1.5,
+   "buffer_kib": 1024,
+   "banks": "page",
+   "refresh": "together",
+   "clocks": 3521,
+   "rounds": 768,
+   "clocks_a_tile": 4.584635416666667,
+   "extra": 0.11142676767676774
+  },
+  {
+   "times": 1.5,
+   "buffer_kib": 1280,
+   "banks": "xor",
+   "refresh": "together",
+   "clocks": 3193,
+   "rounds": 768,
+   "clocks_a_tile": 4.157552083333333,
+   "extra": 0.007891414141414144
+  },
+  {
+   "times": 1.5,
+   "buffer_kib": 1280,
+   "banks": "page",
+   "refresh": "together",
+   "clocks": 3521,
+   "rounds": 768,
+   "clocks_a_tile": 4.584635416666667,
+   "extra": 0.11142676767676774
+  },
+  {
+   "times": 1.0,
+   "buffer_kib": 640,
+   "banks": "xor",
+   "refresh": "apart",
+   "clocks": 4742,
+   "rounds": 768,
+   "clocks_a_tile": 6.174479166666667,
+   "extra": 0.023354787947327926
+  },
+  {
+   "times": 1.0,
+   "buffer_kib": 768,
+   "banks": "xor",
+   "refresh": "apart",
+   "clocks": 4742,
+   "rounds": 768,
+   "clocks_a_tile": 6.174479166666667,
+   "extra": 0.023354787947327926
+  },
+  {
+   "times": 1.0,
+   "buffer_kib": 768,
+   "banks": "page",
+   "refresh": "apart",
+   "clocks": 4761,
+   "rounds": 768,
+   "clocks_a_tile": 6.19921875,
+   "extra": 0.027455112909579915
+  },
+  {
+   "times": 1.5,
+   "buffer_kib": 1024,
+   "banks": "xor",
+   "refresh": "apart",
+   "clocks": 3281,
+   "rounds": 768,
+   "clocks_a_tile": 4.272135416666667,
+   "extra": 0.035669191919192045
+  },
+  {
+   "times": 1.5,
+   "buffer_kib": 1024,
+   "banks": "page",
+   "refresh": "apart",
+   "clocks": 3856,
+   "rounds": 768,
+   "clocks_a_tile": 5.020833333333333,
+   "extra": 0.21717171717171713
+  },
+  {
+   "times": 1.5,
+   "buffer_kib": 1280,
+   "banks": "page",
+   "refresh": "apart",
+   "clocks": 3628,
+   "rounds": 768,
+   "clocks_a_tile": 4.723958333333333,
+   "extra": 0.1452020202020201
+  }
+ ]
+}
